@@ -1,0 +1,149 @@
+/* One-tap buttons on each Bases Kanban card: archive in the top-right corner,
+   labels in the bottom-right (the end of the labels row).
+   Desktop: appear on hover. Phone/tablet (no hover): always visible. */
+.bases-kanban-card .kca-card-btn {
+  position: absolute;
+  inset-inline-end: 4px;
+  z-index: 2;
+  padding: 2px;
+  border-radius: var(--radius-s);
+  color: var(--text-faint);
+  opacity: 0;
+  transition: opacity var(--anim-duration-fast) ease-in-out;
+  pointer-events: auto;
+}
+.bases-kanban-card .kca-archive-btn {
+  top: 4px;
+}
+.bases-kanban-card .kca-label-btn {
+  bottom: 2px;
+}
+.bases-kanban-card .kca-card-btn svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+.bases-kanban-card:hover .kca-card-btn,
+.bases-kanban-card:focus-within .kca-card-btn,
+.is-mobile .bases-kanban-card .kca-card-btn {
+  opacity: 1;
+}
+.bases-kanban-card .kca-card-btn:hover {
+  color: var(--text-normal);
+  background-color: var(--background-modifier-hover);
+}
+/* keep title text clear of the button */
+.bases-kanban-card .bases-kanban-card-property.mod-title {
+  padding-inline-end: 22px;
+}
+
+/* Card titles: wrap.
+   Bases Kanban: let card titles wrap instead of cutting off at one line.
+   The Kanban view only draws the cards on screen, so every card must be the same
+   height (measured from a hidden sample title). Variable-height cards aren't
+   possible from CSS; instead the title box is a fixed --kanban-title-lines lines
+   of smaller text, and longer titles end with "…". Change the numbers to taste. */
+.bases-kanban-card-property.mod-title {
+  --kanban-title-lines: 2;
+  --kanban-title-size: var(--font-ui-small);
+  font-size: var(--kanban-title-size);
+  line-height: 1.25;
+  height: calc(var(--kanban-title-lines) * 1.25em);
+}
+
+.bases-kanban-card-property.mod-title .bases-kanban-card-line {
+  font-size: var(--kanban-title-size);
+  height: auto;
+  line-height: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--kanban-title-lines);
+  overflow: hidden;
+}
+
+.bases-kanban-card-property.mod-title .bases-kanban-card-line * {
+  white-space: normal;
+}
+
+/* Card labels (`labels` property): colored chips, plus a stripe down the card's
+   left edge with one band per label. main.js sets --kca-c on each chip and
+   --kca-stripe on the card; the colors themselves are theme variables. */
+.bases-kanban-card.kca-labeled::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 4px;
+  background: var(--kca-stripe);
+  border-start-start-radius: inherit;
+  border-end-start-radius: inherit;
+  pointer-events: none;
+  z-index: 1;
+}
+/* Drop the property-name row ("labels") above each value: the chips speak for
+   themselves, and it doubled the row. This must hit every non-title property,
+   not just labels: the Kanban sizes every card from a hidden sample property
+   with no data-property, so only a rule that also matches the sample frees
+   the space. */
+.bases-kanban-card-property:not(.mod-title) .bases-kanban-card-label {
+  display: none;
+}
+/* Same trick for size: a short value line, and a tighter gap between the title
+   and the line below it (both are read from the sample to size the cards). */
+.bases-kanban-card-property:not(.mod-title) .bases-kanban-card-line {
+  height: 14px;
+}
+.bases-kanban-card {
+  gap: 2px;
+  padding-block: 6px;
+}
+/* keep the chips clear of the label button */
+.bases-kanban-card-property[data-property="note.labels"] {
+  padding-inline-end: 20px;
+}
+.bases-kanban-card-property[data-property="note.labels"] .value-list-container {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  height: 100%;
+  gap: 4px;
+  overflow: hidden;
+}
+.bases-kanban-card-property[data-property="note.labels"] .value-list-gap {
+  display: none;
+}
+.bases-kanban-card .kca-chip {
+  display: inline-block;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0 4px;
+  border-radius: var(--radius-s);
+  font-size: 9px;
+  line-height: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--kca-c);
+  background-color: color-mix(in srgb, var(--kca-c) 16%, transparent);
+}
+/* no "—" placeholder on cards without labels; the tag button is the cue */
+.bases-kanban-card-property[data-property="note.labels"] .bases-kanban-card-line:empty::before,
+.bases-kanban-card-property[data-property="note.labels"] .value-list-container:empty::before {
+  content: none;
+}
+
+/* "+ New" form */
+.kca-new-card input,
+.kca-new-card textarea {
+  display: block;
+  width: 100%;
+  margin-bottom: var(--size-4-2);
+}
+.kca-new-card textarea {
+  resize: vertical;
+}
+.kca-new-card-buttons {
+  display: flex;
+  justify-content: flex-end;
+}

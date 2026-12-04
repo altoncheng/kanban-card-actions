@@ -1,0 +1,6 @@
+# Obsidian writes the user's plugin settings here; never publish it.
+data.json
+node_modules/
+.env
+.env.*
+.DS_Store
