@@ -119,8 +119,8 @@ function slotAt(boxes, y) {
  * On a phone the Kanban uses the browser's own drag, which iOS starts only after a
  * long hold. The plugin starts its own drag after a shorter, still hold instead. */
 const TOUCH_SLOP = 8; // px a finger may wander during the hold; more is a scroll
-const HOLD_CHOICES = [0, 150, 250, 400]; // 0 = the phone's own drag
-const DEFAULT_HOLD = 250;
+const HOLD_CHOICES = [0, 150, 200, 250, 400]; // 0 = the phone's own drag
+const DEFAULT_HOLD = 200;
 
 /** A finger that moved past the slop since the hold began is scrolling, not holding. */
 const movedPastSlop = (a, b, slop = TOUCH_SLOP) => Math.hypot(b.x - a.x, b.y - a.y) > slop;
