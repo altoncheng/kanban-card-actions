@@ -134,6 +134,63 @@ function edgeScroll(pos, start, end, zone = 40, max = 14) {
   return 0;
 }
 
+/* ---------- windows ----------
+ * A board can open in a pop-out window, with its own document and its own
+ * HTMLElement class. So anything hung on a document is set up once per window, and
+ * elements are told apart by nodeType, never `instanceof HTMLElement`. */
+const isElement = (node) => node?.nodeType === 1;
+
+/** Runs each setup once per attached window. A setup gets (win, doc) and may return
+ * a cleanup or a list of them; they run when that window detaches. */
+function windowHooks() {
+  const setups = [];
+  const open = new Map(); // window -> its cleanups
+  const safely = (fn, ...args) => {
+    try {
+      return fn(...args);
+    } catch (e) {
+      console.error("Kanban Card Actions: window setup failed", e);
+      return undefined;
+    }
+  };
+  const run = (win, setup) => {
+    for (const fn of [].concat(safely(setup, win, win.document) ?? [])) {
+      if (typeof fn === "function") open.get(win).push(fn);
+    }
+  };
+  const hooks = {
+    add(setup) {
+      setups.push(setup);
+      for (const win of open.keys()) run(win, setup);
+    },
+    attach(win) {
+      if (!win || open.has(win)) return;
+      open.set(win, []);
+      for (const setup of setups) run(win, setup);
+    },
+    detach(win) {
+      const cleanups = open.get(win);
+      if (!cleanups) return;
+      open.delete(win);
+      for (const fn of cleanups) safely(fn);
+    },
+    detachAll() {
+      for (const win of [...open.keys()]) hooks.detach(win);
+    },
+    windows: () => [...open.keys()],
+  };
+  return hooks;
+}
+
+/** The window an element lives in (a pop-out's, or the main one). */
+const winOf = (el) => el?.ownerDocument?.defaultView ?? window;
+
+/** addEventListener that hands back its own removal. */
+function listen(target, type, fn, options) {
+  target.addEventListener(type, fn, options);
+  return () => target.removeEventListener(type, fn, options);
+}
+
 /** Where a drop lands, from the cards just above and below the pointer:
  * the id to land after, null for the top, or undefined if it can't be told. */
 function dropAfter(sortedIds, movedId, aboveId, belowId) {
@@ -671,7 +728,7 @@ class FormModal extends Modal {
     }));
     buttons.createEl("button", { text: "Save", cls: "mod-cta" }).addEventListener("click", () => this.save());
     this.contentEl.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.isComposing && e.target instanceof HTMLInputElement) { e.preventDefault(); void this.save(); }
+      if (e.key === "Enter" && !e.isComposing && e.target?.tagName === "INPUT") { e.preventDefault(); void this.save(); }
     });
   }
   save() {
@@ -863,10 +920,19 @@ module.exports = class KanbanCardActions extends Plugin {
     // countdowns age: "5h left" must not stay "5h left"
     this.registerInterval(window.setInterval(() => this.repaintAll(), 10 * 60 * 1000));
 
+    this.hooks = windowHooks();
     this.installCardButtons();
     this.installNewCardForm();
     this.installDragOrder();
     if (Platform.isMobile) this.installTouchDrag();
+    // the main window once the layout is in; each pop-out as it opens and closes
+    this.app.workspace.onLayoutReady(() => {
+      this.hooks.attach(window);
+      // pop-outs already open when the plugin loads
+      this.app.workspace.iterateAllLeaves((leaf) => this.hooks.attach(leaf.getContainer?.()?.win));
+    });
+    this.registerEvent(this.app.workspace.on("window-open", (_ws, win) => this.hooks.attach(win)));
+    this.registerEvent(this.app.workspace.on("window-close", (_ws, win) => this.hooks.detach(win)));
 
     if (!Platform.isMobile) {
       const fix = (file) => { void this.fixUnsafeName(file); };
@@ -893,13 +959,21 @@ module.exports = class KanbanCardActions extends Plugin {
   onunload() {
     this.unloaded = true; // a paint still awaiting a note must not re-add classes
     window.clearTimeout(this.repaintTimer);
-    this.observer?.disconnect();
     this.endDragTracking();
-    document.querySelectorAll(".kca-card-btn").forEach((el) => el.remove());
-    document.querySelectorAll(".kca-labeled").forEach((el) => el.removeClass("kca-labeled"));
-    document.querySelectorAll(".kca-chip").forEach((el) => el.removeClass("kca-chip"));
-    document.querySelectorAll(".kca-meta, .kca-labels-menu").forEach((el) => el.remove());
-    document.querySelectorAll(".kca-has-meta").forEach((el) => el.removeClass("kca-has-meta"));
+    for (const doc of this.documents()) {
+      doc.querySelectorAll(".kca-card-btn").forEach((el) => el.remove());
+      doc.querySelectorAll(".kca-labeled").forEach((el) => el.removeClass("kca-labeled"));
+      doc.querySelectorAll(".kca-chip").forEach((el) => el.removeClass("kca-chip"));
+      doc.querySelectorAll(".kca-meta, .kca-labels-menu").forEach((el) => el.remove());
+      doc.querySelectorAll(".kca-has-meta").forEach((el) => el.removeClass("kca-has-meta"));
+    }
+    this.hooks?.detachAll(); // observers and document listeners, in every window
+  }
+
+  /** The documents of every window the plugin is set up in (main and pop-outs). */
+  documents() {
+    const docs = this.hooks?.windows().map((w) => w.document) ?? [];
+    return docs.length ? docs : [document];
   }
 
   /* ---------- archive / restore button on each Kanban card ----------
@@ -922,21 +996,21 @@ module.exports = class KanbanCardActions extends Plugin {
       card.appendChild(this.makeButton(mode));
     };
     const scan = (root) => {
-      if (!(root instanceof HTMLElement)) return;
+      if (!isElement(root)) return;
       if (root.matches(".bases-kanban-card")) ensure(root);
       root.querySelectorAll?.(".bases-kanban-card").forEach(ensure);
       if (root.matches(".bases-toolbar")) void this.ensureToolbar(root);
       root.querySelectorAll?.(".bases-toolbar").forEach((t) => void this.ensureToolbar(t));
     };
-    this.observer = new MutationObserver((mutations) => {
+    const onMutations = (mutations) => {
       // one redraw is many records; paint each card once
       const cards = new Set();
       for (const m of mutations) {
         // a card's own children reset, or a value inside it re-rendered
-        const card = m.target instanceof HTMLElement ? m.target.closest(".bases-kanban-card") : null;
+        const card = isElement(m.target) ? m.target.closest(".bases-kanban-card") : null;
         if (card) cards.add(card);
         m.addedNodes.forEach((node) => {
-          if (!(node instanceof HTMLElement)) return;
+          if (!isElement(node)) return;
           if (node.matches(".bases-kanban-card")) cards.add(node);
           node.querySelectorAll(".bases-kanban-card").forEach((c) => cards.add(c));
           if (node.matches(".bases-toolbar")) void this.ensureToolbar(node);
@@ -944,13 +1018,17 @@ module.exports = class KanbanCardActions extends Plugin {
         });
       }
       cards.forEach(ensure);
-    });
-    const recheckToolbars = () => document.querySelectorAll(".bases-toolbar").forEach((t) => void this.ensureToolbar(t));
+    };
+    const recheckToolbars = () => this.documents().forEach((doc) =>
+      doc.querySelectorAll(".bases-toolbar").forEach((t) => void this.ensureToolbar(t)));
     this.registerEvent(this.app.workspace.on("file-open", () => window.setTimeout(recheckToolbars, 50)));
     this.registerEvent(this.app.workspace.on("layout-change", recheckToolbars));
-    this.app.workspace.onLayoutReady(() => {
-      this.observer.observe(document.body, { childList: true, subtree: true });
-      scan(document.body);
+    // the pop-out's own MutationObserver: each window has its own
+    this.hooks.add((win, doc) => {
+      const observer = new (win.MutationObserver ?? MutationObserver)(onMutations);
+      observer.observe(doc.body, { childList: true, subtree: true });
+      scan(doc.body);
+      return () => observer.disconnect();
     });
   }
 
@@ -1031,7 +1109,7 @@ module.exports = class KanbanCardActions extends Plugin {
   }
 
   repaintAll() {
-    document.querySelectorAll(".bases-kanban-card").forEach((card) => this.paintCard(card));
+    for (const doc of this.documents()) doc.querySelectorAll(".bases-kanban-card").forEach((card) => this.paintCard(card));
   }
 
   paintCard(card) {
@@ -1156,13 +1234,13 @@ module.exports = class KanbanCardActions extends Plugin {
       const file = await this.fileForCard(card);
       if (!file) return;
       const names = new Set(this.blockersOf(file).filter((b) => b.file).map((b) => labelKey(b.file.basename)));
-      document.querySelectorAll(".bases-kanban-card").forEach((c) => {
+      el.ownerDocument.querySelectorAll(".bases-kanban-card").forEach((c) => {
         const t = this.cardTitle(c);
         if (t && names.has(labelKey(t))) c.addClass("kca-blocker-hl");
       });
     });
     el.addEventListener("mouseleave", () => {
-      document.querySelectorAll(".kca-blocker-hl").forEach((c) => c.removeClass("kca-blocker-hl"));
+      el.ownerDocument.querySelectorAll(".kca-blocker-hl").forEach((c) => c.removeClass("kca-blocker-hl"));
     });
   }
 
@@ -1285,7 +1363,7 @@ module.exports = class KanbanCardActions extends Plugin {
    * click belongs to is read from disk, so that part can't block the click; a base
    * that turns out not to be a card board gets the click replayed untouched. */
   installNewCardForm() {
-    this.registerDomEvent(document, "click", (e) => {
+    this.hooks.add((win, doc) => listen(doc, "click", (e) => {
       if (this.passClick) return;
       const btn = e.target?.closest?.(".bases-kanban-column-footer .text-icon-button, .bases-toolbar-new-item-menu .text-icon-button");
       if (!btn) return;
@@ -1294,7 +1372,7 @@ module.exports = class KanbanCardActions extends Plugin {
       e.preventDefault();
       e.stopImmediatePropagation();
       void this.openNewCard(btn, base);
-    }, { capture: true });
+    }, { capture: true }));
   }
 
   async openNewCard(btn, base) {
@@ -1534,7 +1612,7 @@ module.exports = class KanbanCardActions extends Plugin {
     const track = (e) => {
       if (!this.drag) {
         if (e.type === "pointermove" && !e.buttons) return; // just hovering
-        const card = document.querySelector(".bases-kanban-card.is-being-dragged");
+        const card = (e.target?.ownerDocument ?? e.target?.document ?? document).querySelector(".bases-kanban-card.is-being-dragged");
         if (!card) return;
         start(card);
       }
@@ -1543,12 +1621,13 @@ module.exports = class KanbanCardActions extends Plugin {
       this.drag.point = point;
       // at most once a frame: it measures every card in the column
       if (this.slotFrame) return;
-      this.slotFrame = window.requestAnimationFrame(() => {
+      const win = winOf(this.drag.card);
+      this.slotFrame = { win, id: win.requestAnimationFrame(() => {
         this.slotFrame = null;
         if (!this.drag?.point) return;
         this.slotAtPoint(this.drag, this.drag.point);
         this.showDropLine(this.drag.slot);
-      });
+      }) };
     };
     const end = (e) => {
       if (!this.drag) return;
@@ -1560,33 +1639,33 @@ module.exports = class KanbanCardActions extends Plugin {
       if (!point || !this.slotAtPoint(drag, point)) return; // released outside a column
       if (drag.slot) void this.queueMove(() => this.finishDrop(drag));
     };
-    this.registerDomEvent(document, "dragstart", (e) => {
+    const dragstart = (e) => {
       const card = e.target?.closest?.(".bases-kanban-card");
       if (card && !e.target.closest(".kca-card-btn")) start(card);
       else this.endDragTracking();
-    }, { capture: true });
-    for (const ev of ["dragover", "pointermove", "touchmove"]) {
-      this.registerDomEvent(document, ev, track, { capture: true, passive: true });
-    }
-    for (const ev of ["drop", "pointerup", "touchend"]) {
-      this.registerDomEvent(document, ev, end, { capture: true });
-    }
+    };
     // Within the card's own column the Kanban doesn't accept the drop, so the
     // browser sends no `drop`, only `dragend`: release over the card's own column
     // counts as a drop there. Anywhere else, a drag without a drop was cancelled.
     // (Escape during a drag also ends with `dragend`; the page can't tell the two
     // apart, so Escape over the card's own column reorders too.)
-    this.registerDomEvent(document, "dragend", (e) => {
+    const dragend = (e) => {
       const drag = this.drag;
       if (!drag) return;
       const point = pointOf(e) ?? drag.point;
       if (point && this.slotAtPoint(drag, point) && drag.slot?.column === drag.home) end(e);
       else this.endDragTracking();
-    }, { capture: true });
+    };
     const cancel = () => this.endDragTracking();
-    this.registerDomEvent(document, "touchcancel", cancel, { capture: true });
-    this.registerDomEvent(document, "keydown", (e) => { if (e.key === "Escape") cancel(); }, { capture: true });
-    this.registerDomEvent(window, "blur", cancel);
+    this.hooks.add((win, doc) => [
+      listen(doc, "dragstart", dragstart, { capture: true }),
+      ...["dragover", "pointermove", "touchmove"].map((ev) => listen(doc, ev, track, { capture: true, passive: true })),
+      ...["drop", "pointerup", "touchend"].map((ev) => listen(doc, ev, end, { capture: true })),
+      listen(doc, "dragend", dragend, { capture: true }),
+      listen(doc, "touchcancel", cancel, { capture: true }),
+      listen(doc, "keydown", (e) => { if (e.key === "Escape") cancel(); }, { capture: true }),
+      listen(win, "blur", cancel),
+    ]);
   }
 
   endDragTracking() {
@@ -1594,10 +1673,10 @@ module.exports = class KanbanCardActions extends Plugin {
     if (drag?.touch) {
       drag.card.draggable = drag.wasDraggable;
       drag.card.removeClass("kca-touch-lifted");
-      document.body.removeClass("kca-touch-dragging");
+      drag.card.ownerDocument.body.removeClass("kca-touch-dragging");
     }
     this.drag = null;
-    if (this.slotFrame) window.cancelAnimationFrame(this.slotFrame);
+    if (this.slotFrame) this.slotFrame.win.cancelAnimationFrame(this.slotFrame.id);
     this.slotFrame = null;
     this.showDropLine(null);
   }
@@ -1614,7 +1693,7 @@ module.exports = class KanbanCardActions extends Plugin {
       const t = e.touches?.[0];
       return t ? { x: t.clientX, y: t.clientY } : null;
     };
-    this.registerDomEvent(document, "touchstart", (e) => {
+    const touchstart = (e) => {
       clear();
       const ms = this.settings.touchHoldMs;
       if (!ms || e.touches.length !== 1 || this.drag) return;
@@ -1629,27 +1708,33 @@ module.exports = class KanbanCardActions extends Plugin {
         if (p && p.card.isConnected) this.beginTouchDrag(p);
         else if (p) p.card.draggable = p.wasDraggable;
       }, ms);
-    }, { capture: true, passive: true });
-    this.registerDomEvent(document, "touchmove", (e) => {
+    };
+    const touchmove = (e) => {
       const point = touchPoint(e);
       if (pending && point && movedPastSlop(pending.start, point)) return clear(); // scrolling
       const drag = this.drag;
       if (!drag?.touch || !point) return;
       e.preventDefault(); // hold the board still while the card moves
       if (movedPastSlop(drag.start, point)) drag.moved = true;
-    }, { capture: true, passive: false });
-    for (const ev of ["touchend", "touchcancel"]) this.registerDomEvent(document, ev, clear, { capture: true });
+    };
     // A long hold also asks for the card's menu. Before the card has moved, let the
     // menu win; once it is being dragged, the menu would only get in the way.
-    this.registerDomEvent(document, "contextmenu", (e) => {
+    const contextmenu = (e) => {
       const drag = this.drag;
       if (!drag?.touch) return;
       if (drag.moved) { e.preventDefault(); e.stopPropagation(); }
       else this.endDragTracking();
-    }, { capture: true });
-    this.registerDomEvent(document, "click", (e) => {
+    };
+    const click = (e) => {
       if (Date.now() < (this.suppressClickUntil ?? 0)) { e.preventDefault(); e.stopPropagation(); }
-    }, { capture: true });
+    };
+    this.hooks.add((win, doc) => [
+      listen(doc, "touchstart", touchstart, { capture: true, passive: true }),
+      listen(doc, "touchmove", touchmove, { capture: true, passive: false }),
+      ...["touchend", "touchcancel"].map((ev) => listen(doc, ev, clear, { capture: true })),
+      listen(doc, "contextmenu", contextmenu, { capture: true }),
+      listen(doc, "click", click, { capture: true }),
+    ]);
   }
 
   beginTouchDrag({ card, start, wasDraggable }) {
@@ -1658,25 +1743,26 @@ module.exports = class KanbanCardActions extends Plugin {
       home: card.closest(".bases-kanban-column"), touch: true, wasDraggable, moved: false,
     };
     card.addClass("kca-touch-lifted");
-    document.body.addClass("kca-touch-dragging");
+    card.ownerDocument.body.addClass("kca-touch-dragging");
+    const win = winOf(card);
     const step = () => {
       const drag = this.drag;
       if (!drag?.touch || drag.card !== card) return;
-      this.edgeScrollFor(drag.point);
+      this.edgeScrollFor(drag.point, card.ownerDocument);
       if (this.slotAtPoint(drag, drag.point)) this.showDropLine(drag.slot);
-      window.requestAnimationFrame(step);
+      win.requestAnimationFrame(step);
     };
-    window.requestAnimationFrame(step);
+    win.requestAnimationFrame(step);
   }
 
   /** Scrolls the board sideways, and the column under the finger up or down, while
    * a dragged card is held near their edges, so other columns and cards can be reached. */
-  edgeScrollFor({ x, y }) {
-    const under = document.elementsFromPoint(x, y);
+  edgeScrollFor({ x, y }, doc = document) {
+    const under = doc.elementsFromPoint(x, y);
     const scroller = (axis) => {
       for (const start of under) {
-        for (let el = start; el && el !== document.body; el = el.parentElement) {
-          const style = getComputedStyle(el);
+        for (let el = start; el && el !== doc.body; el = el.parentElement) {
+          const style = winOf(el).getComputedStyle(el);
           const overflow = axis === "x" ? style.overflowX : style.overflowY;
           const room = axis === "x" ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight;
           if (room > 1 && /auto|scroll/.test(overflow)) return el;
@@ -1701,7 +1787,7 @@ module.exports = class KanbanCardActions extends Plugin {
   /** Records on `drag` the column under `point` and the cards just above and below
    * it. Returns false, leaving `drag.slot` alone, when no column is there. */
   slotAtPoint(drag, { x, y }) {
-    const column = document.elementsFromPoint(x, y)
+    const column = (drag?.card?.ownerDocument ?? document).elementsFromPoint(x, y)
       .map((el) => el.closest?.(".bases-kanban-column")).find(Boolean);
     if (!drag || !column) return false;
     // A column for cards with no status has no value to write: not a drop target.
@@ -1728,20 +1814,22 @@ module.exports = class KanbanCardActions extends Plugin {
   /** A thin line across the column where the card will land; null hides it. It
    * lives on <body>, not in the Kanban, so a redraw can't remove it. */
   showDropLine(slot) {
-    if (!slot) {
-      this.dropLine?.remove();
+    const body = slot?.column.ownerDocument.body ?? null;
+    // hidden, or the drag is now in another window: take the line off the old body
+    if (this.dropLine && this.dropLine.ownerDocument.body !== body) {
+      this.dropLine.ownerDocument.body.removeClass("kca-dragging");
+      this.dropLine.remove();
       this.dropLine = null;
-      document.body.removeClass("kca-dragging");
-      return;
     }
+    if (!slot) return;
     const inner = slot.column.querySelector(".bases-kanban-column-content") ?? slot.column;
     const box = inner.getBoundingClientRect();
     const { aboveBox: a, belowBox: b } = slot;
     let y = a && b ? (a.bottom + b.top) / 2 : a ? a.bottom + 4 : b ? b.top - 4 : box.top + 8;
     y = Math.min(Math.max(y, box.top + 2), box.bottom - 2);
-    this.dropLine ??= document.body.createDiv("kca-drop-line");
+    this.dropLine ??= body.createDiv("kca-drop-line");
     this.dropLine.setCssStyles({ top: `${Math.round(y) - 1}px`, left: `${Math.round(box.left + 8)}px`, width: `${Math.round(box.width - 16)}px` });
-    document.body.addClass("kca-dragging");
+    body.addClass("kca-dragging");
   }
 
   async finishDrop(drag) {
@@ -1830,4 +1918,5 @@ module.exports.helpers = {
   parseEstimate, formatEstimate, applyEstimate, metaChips,
   newCardYaml, swatchChoice, movedPastSlop, edgeScroll,
   blockerLinks, toggleBlocker, finishedColumns, isFinished, blockerChip,
+  windowHooks, isElement,
 };
