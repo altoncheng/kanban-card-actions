@@ -1,6 +1,6 @@
 # Spec: Card order, priority, due date and estimate
 
-- **Status:** Agreed
+- **Status:** Verified
 - **Date:** 2026-12-04
 
 ## Why
@@ -98,7 +98,7 @@ The labels follow and are cut off with "…" when the row is full.
 - The strip is the plugin's own `kca-` element inside the labels row, re-added after
   each redraw like the card buttons. It is only rewritten when its content changes,
   so it can't loop with the redraw observer.
-- Revised 2026-12-04 after a live test: one row per property made every Goals card
+- Revised 2026-12-04 after a live test: one row per property made every card
   about 64px taller.
 
 ## Non-goals
@@ -115,36 +115,36 @@ The labels follow and are cut off with "…" when the row is full.
 Each unchecked box becomes a failing test in `tests/` before implementation starts.
 
 **Order**
-- [ ] Given a column A(1), B(2), C(3), moving C up gives C a position between 1 and 2, and writes only C.
-- [ ] Moving A down puts it between B and C; moving A to bottom gives it 4; moving C to top gives it 0.
-- [ ] Cards without a position sort after numbered ones, oldest first, matching the board.
-- [ ] Given A, B, C all at position 2 (created in that order), moving C up renumbers to 1, 2, 3 and then places C at 1.5: A and C are written, B is not, and the order is A, C, B.
-- [ ] Move up on the top card (or down on the bottom card) writes nothing.
-- [ ] Cards on other boards or in other columns are never counted or written.
-- [ ] A drop with card P just above the pointer places the card right after P; a drop at the top of a column (nothing above) places it first.
-- [ ] The cards above and below the pointer are found by screen position, not DOM order; once the pointer is past a card's middle, that card is above it.
+- [x] Given a column A(1), B(2), C(3), moving C up gives C a position between 1 and 2, and writes only C.
+- [x] Moving A down puts it between B and C; moving A to bottom gives it 4; moving C to top gives it 0.
+- [x] Cards without a position sort after numbered ones, oldest first, matching the board.
+- [x] Given A, B, C all at position 2 (created in that order), moving C up renumbers to 1, 2, 3 and then places C at 1.5: A and C are written, B is not, and the order is A, C, B.
+- [x] Move up on the top card (or down on the bottom card) writes nothing.
+- [x] Cards on other boards or in other columns are never counted or written.
+- [x] A drop with card P just above the pointer places the card right after P; a drop at the top of a column (nothing above) places it first.
+- [x] The cards above and below the pointer are found by screen position, not DOM order; once the pointer is past a card's middle, that card is above it.
 
 **Priority**
-- [ ] Picking High/Medium/Low writes `priority: high|medium|low`; None removes the property.
-- [ ] Chip color: high → red, medium → orange, low → blue, case-insensitive; unknown values get no color.
+- [x] Picking High/Medium/Low writes `priority: high|medium|low`; None removes the property.
+- [x] Chip color: high → red, medium → orange, low → blue, case-insensitive; unknown values get no color.
 
 **Meta strip**
-- [ ] Order is always priority, due, estimate; a missing or unreadable value is skipped; none at all → no strip.
-- [ ] Due chip text is the short form (`1d`, `today`, `5h`, `3d late`); its hover text carries the date and the long form.
-- [ ] `done: true` or Archive: no due chip, but priority and estimate still show.
-- [ ] Estimate shows normalized (`90m` → `1h30m`).
+- [x] Order is always priority, due, estimate; a missing or unreadable value is skipped; none at all → no strip.
+- [x] Due chip text is the short form (`1d`, `today`, `5h`, `3d late`); its hover text carries the date and the long form.
+- [x] `done: true` or Archive: no due chip, but priority and estimate still show.
+- [x] Estimate shows normalized (`90m` → `1h30m`).
 
 **Due**
-- [ ] With now = 2026-12-04 10:00 local: due `2026-12-04` → `today`/orange; `2026-12-05` → `1d left`/orange; `2026-12-09` → `5d left`/yellow; `2026-12-20` → `16d left`/muted; `2026-12-01` → `3d overdue`/red.
-- [ ] Same now: due `2026-12-04T15:00` → `5h left`/orange; `2026-12-04T10:40` → `40m left`; `2026-12-04T08:00` → `2h overdue`/red.
-- [ ] Unparseable `due` → no countdown, no error.
-- [ ] No countdown for status `Archive` or `done: true`.
-- [ ] Set due date writes `due: 2026-12-10` (date only) or `due: 2026-12-10T17:00` (with time); Clear removes it.
+- [x] With now = 2026-12-04 10:00 local: due `2026-12-04` → `today`/orange; `2026-12-05` → `1d left`/orange; `2026-12-09` → `5d left`/yellow; `2026-12-20` → `16d left`/muted; `2026-12-01` → `3d overdue`/red.
+- [x] Same now: due `2026-12-04T15:00` → `5h left`/orange; `2026-12-04T10:40` → `40m left`; `2026-12-04T08:00` → `2h overdue`/red.
+- [x] Unparseable `due` → no countdown, no error.
+- [x] No countdown for status `Archive` or `done: true`.
+- [x] Set due date writes `due: 2026-12-10` (date only) or `due: 2026-12-10T17:00` (with time); Clear removes it.
 
 **Estimate**
-- [ ] Parses `15m`→15, `2h`→120, `1.5h`→90, `1h30m`→90, `1d`→480, ` 2 H `→120 (minutes).
-- [ ] Formats 15→`15m`, 90→`1h30m`, 120→`2h`, 480→`1d`, 600→`1d2h`.
-- [ ] Refuses `abc`, `0m`, `-1h`, empty: nothing written, a notice shown.
+- [x] Parses `15m`→15, `2h`→120, `1.5h`→90, `1h30m`→90, `1d`→480, ` 2 H `→120 (minutes).
+- [x] Formats 15→`15m`, 90→`1h30m`, 120→`2h`, 480→`1d`, 600→`1d2h`.
+- [x] Refuses `abc`, `0m`, `-1h`, empty: nothing written, a notice shown.
 
 ## Test mapping
 
