@@ -102,6 +102,11 @@
 .bases-kanban-card-property[data-property="note.labels"] {
   padding-inline-end: 20px;
 }
+/* The rendered value pads the line by 4px top and bottom, which leaves the chips'
+   box 6px tall inside a 14px row and crops them: give the chips the full row. */
+.bases-kanban-card-property[data-property="note.labels"] .bases-kanban-card-line {
+  padding-block: 0;
+}
 .bases-kanban-card-property[data-property="note.labels"] .value-list-container {
   display: flex;
   flex-wrap: nowrap;

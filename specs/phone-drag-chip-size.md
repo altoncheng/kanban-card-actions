@@ -23,7 +23,7 @@ Settings → Kanban Card Actions → **Phone drag hold**: 150, 250 (default) or 
 or "Phone's own" to keep the system drag. Desktop is unchanged.
 
 **Chip size.** Label chips and the strip's chips (flag, due countdown) share one
-fixed size: 13 px tall, 9 px text. Nothing inside a label chip can stretch it.
+fixed size: 13 px tall, 9 px text. Nothing inside a label chip can stretch it, and the labels row drops the rendered value's 4 px top and bottom padding, which had left the chips a 6 px box that cropped them.
 
 ## Non-goals
 
