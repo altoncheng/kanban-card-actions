@@ -4,7 +4,8 @@
  * `<Board>/` folder of card notes). Actions appear in the
  * card's right-click menu on the Kanban, in the ⋯ menu of an open card, and in the
  * command palette; Archive is also a one-tap button on each card (styled in
- * styles.css). Every action only edits the card's frontmatter:
+ * styles.css). Actions edit the card's frontmatter (archiving can also move the
+ * note into an Archive folder; see "declutter" below):
  *
  *   Archive card    status -> "Archive", remembers the old column in `archived_from`
  *   Restore card    status -> `archived_from` (or the first column), drops `archived_from`
@@ -407,6 +408,75 @@ function blockerChip(blockers, finished) {
 /* ---------- new card fields ---------- */
 
 /** Labels as typed: trimmed, blanks dropped, each name once (ignoring case). */
+/* ---------- declutter: Archive folders and auto-delete ----------
+ * A card's home is the folder it lives in; archived cards can sit in
+ * `<home>/Archive/`, and the protected archive is `<home>/Archive/Keep/`. */
+const ARCHIVE_DIR = "Archive";
+const KEEP_DIR = "Keep";
+const ARCHIVED_ON = "archived_on";
+const DELETE_CHOICES = [0, 7, 14, 30, 60, 90, 180, 365]; // 0 = off
+const DEFAULTS = { labelColors: {}, touchHoldMs: DEFAULT_HOLD, finishedColumns: "Done",
+  archiveFolder: true, deleteAfterDays: 0, deleteSince: null };
+
+/** Saved settings over the defaults, so a setting added later starts at its default. */
+const withDefaults = (saved) => Object.assign({}, DEFAULTS, { labelColors: {} }, saved ?? {});
+
+const splitPath = (path) => {
+  const parts = path.split("/");
+  return { name: parts.pop(), dirs: parts };
+};
+/** "home", "archive" or "keep", from the folders the note is in. */
+function placeOf(path) {
+  const { dirs } = splitPath(path);
+  const n = dirs.length;
+  if (n >= 2 && dirs[n - 1] === KEEP_DIR && dirs[n - 2] === ARCHIVE_DIR) return "keep";
+  if (n >= 1 && dirs[n - 1] === ARCHIVE_DIR) return "archive";
+  return "home";
+}
+function homeFolder(path) {
+  const { dirs } = splitPath(path);
+  const drop = { home: 0, archive: 1, keep: 2 }[placeOf(path)];
+  return dirs.slice(0, dirs.length - drop).join("/");
+}
+/** Where the card belongs for a place ("home", "archive" or "keep"). */
+function cardPath(path, place) {
+  const home = homeFolder(path);
+  const sub = { home: [], archive: [ARCHIVE_DIR], keep: [ARCHIVE_DIR, KEEP_DIR] }[place];
+  return [...(home ? [home] : []), ...sub, splitPath(path).name].join("/");
+}
+/** `path`, or `Name (2).md`, `Name (3).md`… if `exists` says it's taken. */
+function uniquePath(path, exists) {
+  const stem = path.replace(/\.md$/, "");
+  let target = path;
+  for (let n = 2; exists(target); n++) target = `${stem} (${n}).md`;
+  return target;
+}
+const pad2 = (n) => String(n).padStart(2, "0");
+const dateStamp = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+function parseDay(value) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value ?? "").trim());
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return d.getMonth() === Number(m[2]) - 1 ? d : null;
+}
+/** A card is due for the trash when it is an archived card outside Keep, older
+ * than the limit. Age runs from `archived_on`, else from the day auto-delete was
+ * turned on (`since`), so turning it on never deletes old cards at once. */
+function isExpired({ fm, path, days, since, today }) {
+  if (!days || !fm || typeof fm.board !== "string" || fm.board === "") return false;
+  if (statusText(fm.status) !== ARCHIVE || placeOf(path) === "keep") return false;
+  const from = parseDay(fm[ARCHIVED_ON]) ?? parseDay(since);
+  return from ? calendarDays(from, today) > days : false;
+}
+
+/** `archived_on` follows the card into and out of Archive. */
+function stampArchived(fm, from, to, today = new Date()) {
+  const was = statusText(from) === ARCHIVE;
+  const is = statusText(to) === ARCHIVE;
+  if (is && !was) fm[ARCHIVED_ON] = dateStamp(today);
+  if (!is) delete fm[ARCHIVED_ON];
+}
+
 function cleanLabels(labels) {
   const seen = new Map();
   for (const l of toLabels(labels)) if (!seen.has(labelKey(l))) seen.set(labelKey(l), l);
@@ -785,6 +855,29 @@ class EstimateModal extends FormModal {
   value() { return this.input.value; }
 }
 
+/** Yes/no question; onAnswer(true) on confirm, onAnswer(false) on cancel or close. */
+class ConfirmModal extends Modal {
+  constructor(app, title, message, confirmText, onAnswer) {
+    super(app);
+    Object.assign(this, { heading: title, message, confirmText, onAnswer, answered: false });
+  }
+  onOpen() {
+    this.titleEl.setText(this.heading);
+    for (const line of this.message) this.contentEl.createEl("p", { text: line });
+    const buttons = this.contentEl.createDiv("kca-form-buttons");
+    buttons.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
+    buttons.createEl("button", { text: this.confirmText, cls: "mod-cta" }).addEventListener("click", () => {
+      this.answered = true;
+      this.close();
+      this.onAnswer(true);
+    });
+  }
+  onClose() {
+    this.contentEl.empty();
+    if (!this.answered) this.onAnswer(false);
+  }
+}
+
 class LabelSettings extends PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
@@ -813,6 +906,22 @@ class LabelSettings extends PluginSettingTab {
           this.plugin.repaintAll();
         });
       });
+    new Setting(containerEl).setName("Archive").setHeading();
+    new Setting(containerEl).setName("Move archived cards into an Archive folder")
+      .setDesc("An archived card moves into an \"Archive\" folder next to it, and back out when restored. Boards don't change. Cards archived before this was on stay put; the command \"Move archived cards into Archive folders\" sorts them.")
+      .addToggle((t) => t.setValue(this.plugin.settings.archiveFolder).onChange(async (v) => {
+        this.plugin.settings.archiveFolder = v;
+        await this.plugin.saveData(this.plugin.settings);
+      }));
+    new Setting(containerEl).setName("Delete archived cards after")
+      .setDesc("Off unless you choose a time. Archived cards older than this go to the trash (your \"Deleted files\" setting), so they can be recovered. Cards in an Archive/Keep folder are never deleted: use \"Keep (never auto-delete)\" in an archived card's menu, or move the note there yourself. Cards archived before you turn this on count from the day you turn it on.")
+      .addDropdown((dd) => {
+        for (const d of DELETE_CHOICES) dd.addOption(String(d), d ? `${d} days` : "Off");
+        dd.setValue(String(this.plugin.settings.deleteAfterDays));
+        dd.onChange((v) => this.plugin.setDeleteAfter(Number(v), (ok) => {
+          if (!ok) dd.setValue(String(this.plugin.settings.deleteAfterDays));
+        }));
+      });
     new Setting(containerEl).setName("Label colors").setHeading();
     containerEl.createEl("p", { text: "Colors for card labels. \"Auto\" picks a stable color from the label's name." });
     const labels = this.plugin.allLabels();
@@ -830,7 +939,7 @@ class LabelSettings extends PluginSettingTab {
 
 module.exports = class KanbanCardActions extends Plugin {
   async onload() {
-    this.settings = Object.assign({ labelColors: {}, touchHoldMs: DEFAULT_HOLD, finishedColumns: "Done" }, await this.loadData());
+    this.settings = withDefaults(await this.loadData());
     this.addSettingTab(new LabelSettings(this.app, this));
 
     this.registerEvent(this.app.workspace.on("file-menu", (menu, file) => {
@@ -839,6 +948,13 @@ module.exports = class KanbanCardActions extends Plugin {
       if (card.status === ARCHIVE) {
         menu.addItem((item) => item.setSection("action").setTitle("Restore card")
           .setIcon("lucide-rotate-ccw").onClick(() => this.restore(file)));
+        if (this.settings.deleteAfterDays && placeOf(file.path) === "keep") {
+          menu.addItem((item) => item.setSection("action").setTitle("Allow auto-delete")
+            .setIcon("lucide-clock").onClick(() => this.placeCard(file, "archive")));
+        } else if (this.settings.deleteAfterDays) {
+          menu.addItem((item) => item.setSection("action").setTitle("Keep (never auto-delete)")
+            .setIcon("lucide-shield").onClick(() => this.placeCard(file, "keep")));
+        }
       } else {
         menu.addItem((item) => item.setSection("action").setTitle("Archive card")
           .setIcon("lucide-archive").onClick(() => this.archive(file)));
@@ -902,6 +1018,14 @@ module.exports = class KanbanCardActions extends Plugin {
       checkCallback: onActiveCard((f) => this.chooseEstimate(f)) });
     this.addCommand({ id: "blockers-card", name: "Set blockers for current card…",
       checkCallback: onActiveCard((f) => this.chooseBlocker(f)) });
+
+    this.addCommand({ id: "archive-folders-in", name: "Move archived cards into Archive folders",
+      callback: () => this.bulkPlace("in") });
+    this.addCommand({ id: "archive-folders-out", name: "Move archived cards out of Archive folders",
+      callback: () => this.bulkPlace("out") });
+    // long-archived cards: at start, then every 6 hours
+    this.app.workspace.onLayoutReady(() => { void this.deleteExpiredCards(); });
+    this.registerInterval(window.setInterval(() => { void this.deleteExpiredCards(); }, 6 * 60 * 60 * 1000));
 
     // file names change: forget the title lookup
     const forget = () => { this.titleIndex = null; };
@@ -1463,7 +1587,8 @@ module.exports = class KanbanCardActions extends Plugin {
 
   /** Column names, in board order, from the board's .base groupOrder. */
   async columns(file, board) {
-    const folder = file.parent;
+    const home = homeFolder(file.path);
+    const folder = home ? this.app.vault.getFolderByPath(home) ?? file.parent : file.parent;
     const candidates = [];
     if (folder) {
       const up = folder.parent && folder.parent.path !== "/" ? `${folder.parent.path}/` : "";
@@ -1508,13 +1633,118 @@ module.exports = class KanbanCardActions extends Plugin {
 
   async setColumn(file, status, edit) {
     const card = this.cardInfo(file);
+    const from = card.status;
     const position = this.topPosition(card.board, status, file);
     await this.app.fileManager.processFrontMatter(file, (fm) => {
       if (edit) edit(fm);
       fm.status = status;
       fm.position = position;
+      stampArchived(fm, from, status);
     });
     new Notice(`${file.basename} → ${status}`);
+    await this.followArchive(file, status);
+  }
+
+  /* ---------- Archive folders, Keep and auto-delete ---------- */
+
+  /** After a status change made on this device: an archived card goes into its
+   * Archive folder (if that setting is on); a card leaving Archive goes home. */
+  async followArchive(file, status) {
+    const place = placeOf(file.path);
+    if (statusText(status) === ARCHIVE) {
+      if (this.settings.archiveFolder && place === "home") await this.placeCard(file, "archive");
+    } else if (place !== "home") {
+      await this.placeCard(file, "home");
+    }
+  }
+
+  /** Move a card to its home, Archive or Keep folder, with a free name. */
+  async placeCard(file, place) {
+    const wanted = cardPath(file.path, place);
+    if (wanted === file.path) return true;
+    const dir = wanted.includes("/") ? wanted.slice(0, wanted.lastIndexOf("/")) : "";
+    // compare ignoring case: the macOS and iOS file systems do
+    const folder = dir ? this.app.vault.getFolderByPath(dir) : this.app.vault.getRoot();
+    const taken = new Set((folder?.children ?? []).map((f) => f.path.normalize("NFC").toLowerCase()));
+    const target = uniquePath(wanted, (p) => taken.has(p.normalize("NFC").toLowerCase()));
+    try {
+      if (dir && !folder) await this.app.vault.createFolder(dir);
+      await this.app.fileManager.renameFile(file, target);
+      return true;
+    } catch (e) {
+      console.error("Kanban Card Actions: move failed", file.path, target, e);
+      new Notice(`Couldn't move ${file.basename}: ${e.message}`);
+      return false;
+    }
+  }
+
+  /** "in": archived cards still in their home folder go to Archive.
+   * "out": cards in Archive or Keep folders go home. Asks first. */
+  bulkPlace(dir) {
+    const files = this.app.vault.getMarkdownFiles().filter((f) => {
+      const card = this.cardInfo(f);
+      if (!card) return false;
+      return dir === "in" ? statusText(card.status) === ARCHIVE && placeOf(f.path) === "home" : placeOf(f.path) !== "home";
+    });
+    if (!files.length) return new Notice(dir === "in" ? "Every archived card is already in an Archive folder." : "No cards are in Archive folders.");
+    const where = dir === "in" ? "into Archive folders" : "out of Archive folders";
+    new ConfirmModal(this.app, `Move ${files.length} cards ${where}?`, [
+      `${files.length} card notes will move ${where}. Boards won't change.`,
+      "A large move can take your phone and other devices a while to sync.",
+    ], "Move", async (ok) => {
+      if (!ok) return;
+      let moved = 0;
+      for (const f of files) if (await this.placeCard(f, dir === "in" ? "archive" : "home")) moved++;
+      new Notice(`Moved ${moved} cards ${where}.`);
+    }).open();
+  }
+
+  /** Archived cards past the limit, outside Keep folders. */
+  expiredCards(settings = this.settings, today = new Date()) {
+    return this.app.vault.getMarkdownFiles().filter((f) => isExpired({
+      fm: this.app.metadataCache.getFileCache(f)?.frontmatter, path: f.path,
+      days: settings.deleteAfterDays, since: settings.deleteSince, today,
+    }));
+  }
+
+  /** The one place the plugin deletes notes, and only when the user turned on
+   * "Delete archived cards after". Uses Obsidian's own delete, which follows the
+   * user's "Deleted files" setting (trash), so nothing is removed for good. */
+  async deleteExpiredCards() {
+    if (!this.settings.deleteAfterDays || this.sweeping) return;
+    this.sweeping = true;
+    let deleted = 0;
+    try {
+      for (const f of this.expiredCards()) {
+        try {
+          await this.app.fileManager.trashFile(f);
+          deleted++;
+        } catch (e) {
+          console.error("Kanban Card Actions: couldn't delete", f.path, e);
+        }
+      }
+    } finally {
+      this.sweeping = false;
+    }
+    if (deleted) new Notice(`Moved ${deleted} long-archived ${deleted === 1 ? "card" : "cards"} to the trash.`);
+  }
+
+  /** Change "Delete archived cards after"; turning it on (or shortening it) asks first. */
+  setDeleteAfter(days, done) {
+    const old = this.settings;
+    const next = { ...old, deleteAfterDays: days, deleteSince: days ? old.deleteSince ?? dateStamp(new Date()) : null };
+    const save = async () => {
+      this.settings = next;
+      await this.saveData(this.settings);
+      done(true);
+      await this.deleteExpiredCards();
+    };
+    if (!days || (old.deleteAfterDays && days >= old.deleteAfterDays)) return void save();
+    const count = this.expiredCards(next).length;
+    new ConfirmModal(this.app, `Delete archived cards after ${days} days?`, [
+      `Archived cards older than ${days} days will go to the trash, where you can recover them. Cards in an Archive/Keep folder are never deleted.`,
+      count ? `${count} ${count === 1 ? "card" : "cards"} would go to the trash now.` : "No cards are old enough to go to the trash now.",
+    ], "Turn on", (ok) => (ok ? void save() : done(false))).open();
   }
 
   archive(file) {
@@ -1836,6 +2066,23 @@ module.exports = class KanbanCardActions extends Plugin {
     const file = await drag.file;
     const card = file ? this.cardInfo(file) : null;
     if (!card) return;
+    try {
+      await this.dropInColumn(drag, file, card);
+    } finally {
+      await this.afterDrop(file, card.status);
+    }
+  }
+
+  /** A drag that crossed into or out of Archive: stamp the date, then follow
+   * with the folder, once the new status is in the cache. */
+  async afterDrop(file, from) {
+    const now = this.app.metadataCache.getFileCache(file)?.frontmatter?.status;
+    if ((statusText(from) === ARCHIVE) === (statusText(now) === ARCHIVE)) return;
+    await this.app.fileManager.processFrontMatter(file, (fm) => stampArchived(fm, from, now));
+    await this.followArchive(file, now);
+  }
+
+  async dropInColumn(drag, file, card) {
     const { status, above, below } = drag.slot;
     const isThere = (fm) => statusText(fm?.status) === status;
     // the Kanban moves a card between columns only for its own drag
@@ -1919,4 +2166,5 @@ module.exports.helpers = {
   newCardYaml, swatchChoice, movedPastSlop, edgeScroll,
   blockerLinks, toggleBlocker, finishedColumns, isFinished, blockerChip,
   windowHooks, isElement,
+  homeFolder, placeOf, cardPath, uniquePath, withDefaults, isExpired, dateStamp, stampArchived,
 };

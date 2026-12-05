@@ -7,14 +7,19 @@ every update. This page says what this plugin promises and how you can check.
 
 - Make network requests or load anything from the internet.
 - Run generated code (`eval`, `new Function`) or load any module besides Obsidian's own API.
-- Delete or trash notes, or read and write files outside Obsidian's vault API.
+- Read and write files outside Obsidian's vault API.
+- Delete notes, unless you turn on **"Delete archived cards after"** (off by
+  default). Then it only moves cards that are archived, older than the limit you
+  chose, and outside an `Archive/Keep` folder to the trash, using Obsidian's own
+  delete, which follows your "Deleted files" setting. It never deletes permanently.
 - Change notes other than cards (notes with a `board` property). On cards it edits
-  frontmatter, creates a note when you add a card, and on desktop renames a card whose
-  file name iOS or Windows can't open.
+  frontmatter, creates a note when you add a card, moves archived cards into and out
+  of Archive folders, and on desktop renames a card whose file name iOS or Windows
+  can't open.
 
 `tests/security.test.js` checks these on every pull request and before every release,
 so a change that breaks one can't merge or ship without the test being changed in
-plain sight.
+plain sight. The delete call is allowed in exactly one function, the opt-in sweep.
 
 ## Checking an update
 
