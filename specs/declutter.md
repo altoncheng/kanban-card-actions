@@ -12,12 +12,14 @@ Kanban plugin kept a whole board in one file, so it never had this problem.
 
 ## What
 
-Three settings, all **off by default**, so updating the plugin never moves or
-removes anything on its own.
+Three settings. The Archive folder is **on by default**; hiding folders and
+deleting are **off by default**. Updating the plugin never moves existing cards or
+deletes anything on its own: only cards archived after the update move.
 
 ### 1. Archive folder
 
-Setting: **"Move archived cards into an Archive folder"**.
+Setting: **"Move archived cards into an Archive folder"**, on by default (also for
+people updating, since it only acts on cards they archive from then on).
 
 - **Archive** moves the card into an `Archive` subfolder of the folder it is in
   (`Goals Kanban/Fix the gate.md` → `Goals Kanban/Archive/Fix the gate.md`),
@@ -38,6 +40,7 @@ Setting: **"Move archived cards into an Archive folder"**.
 
 Setting: **"Hide card folders from search and the graph"**.
 
+- New setting; the plugin doesn't touch Excluded files today.
 - Turning it on adds the folder of each board's cards (the base's new-card
   folder) to Obsidian's **Settings → Files and links → Excluded files**, and
   turning it off removes exactly the entries the plugin added. Entries the user
@@ -55,9 +58,11 @@ Setting: **"Delete archived cards after … days"**: blank (off) or a whole numb
 of days, at least 7.
 
 - Archiving now also writes `archived_on: YYYY-MM-DD`; Restore removes it.
+- Off by default, and nothing else in the plugin turns it on.
 - A card is deleted only when **all** of these hold: it has a `board` property,
-  its status is Archive, and its `archived_on` is more than the chosen number of
-  days ago. A card in the Archive column with no `archived_on` (archived before
+  its status is Archive, its `archived_on` is more than the chosen number of
+  days ago, and its note has no text below the frontmatter. A card with notes in
+  it is never auto-deleted; that is the only "keep" rule, with no per-card switch. A card in the Archive column with no `archived_on` (archived before
   this version, or by hand) gets today's date the first time it is checked, so its
   clock starts then and nothing old is deleted the moment the setting is turned on.
 - "Deleted" means Obsidian's normal delete, which follows the user's
@@ -70,8 +75,9 @@ of days, at least 7.
   deleted today (normally none, because of the clock rule) and that they go to
   the trash.
 - **Promise change:** SECURITY.md and the README change from "never deletes
-  notes" to "never deletes notes unless you turn on this setting, and then only
-  moves archived cards older than your limit to the trash."
+  notes" to "never deletes notes unless you turn on the long-archived setting
+  (off by default), and then only moves empty archived cards older than your
+  limit to the trash."
   `tests/security.test.js` allows the delete call in exactly one place, the
   function that does this check, and keeps failing on deletes anywhere else.
 
@@ -89,11 +95,11 @@ Each unchecked box becomes a failing test in `tests/` before implementation star
 
 - [ ] Archive path: a card at `A/B.md` archives to `A/Archive/B.md`; restore of `A/Archive/B.md` goes to `A/B.md`; a card already inside `Archive` doesn't get a second level.
 - [ ] Name collisions in either direction use `Name (2).md`, `Name (3).md`, … (case and Unicode form ignored, as for new cards).
-- [ ] With the setting off, archive and restore leave the file where it is (today's behavior).
+- [ ] The Archive-folder setting defaults to on, including when loading saved settings that predate it; with it off, archive and restore leave the file where it is.
 - [ ] The bulk command lists only archived cards outside an `Archive` folder; the reverse command only cards inside one that are still archived.
 - [ ] Excluded-files edit: adding the board folders keeps existing user entries, doesn't duplicate, and removing takes out only the plugin's own entries.
 - [ ] `archived_on` is written on archive (local date), removed on restore and on any move out of Archive.
-- [ ] Expiry: a card is due for deletion only with a `board`, status Archive, and `archived_on` more than N days ago; a missing or unreadable `archived_on` is stamped today and not deleted; blank or under-7 days means off.
+- [ ] Expiry: a card is due for deletion only with a `board`, status Archive, `archived_on` more than N days ago, and no text below the frontmatter (blank lines don't count); the setting defaults to off; a missing or unreadable `archived_on` is stamped today and not deleted; blank or under-7 days means off.
 - [ ] The security test allows trash/delete only inside the expiry function and still fails on a planted delete anywhere else.
 - [ ] (manual) On a real vault: archive and restore move the file and the board doesn't change; links to the card still work; the bulk command moves and confirms first.
 - [ ] (manual) With a short test limit, an expired card goes to the trash and can be restored from it.
@@ -111,6 +117,4 @@ Each unchecked box becomes a failing test in `tests/` before implementation star
 
 ## Open questions
 
-- Should the expiry skip cards that have text in the note body (more than a
-  title), so a card with real notes in it is never auto-deleted? Leaning yes.
 - Does a base list notes in excluded folders? (Check before building setting 2.)
