@@ -115,6 +115,25 @@ function slotAt(boxes, y) {
   return { above: sorted[split - 1] ?? null, below: sorted[split] ?? null };
 }
 
+/* ---------- phone drag ----------
+ * On a phone the Kanban uses the browser's own drag, which iOS starts only after a
+ * long hold. The plugin starts its own drag after a shorter, still hold instead. */
+const TOUCH_SLOP = 8; // px a finger may wander during the hold; more is a scroll
+const HOLD_CHOICES = [0, 150, 250, 400]; // 0 = the phone's own drag
+const DEFAULT_HOLD = 250;
+
+/** A finger that moved past the slop since the hold began is scrolling, not holding. */
+const movedPastSlop = (a, b, slop = TOUCH_SLOP) => Math.hypot(b.x - a.x, b.y - a.y) > slop;
+
+/** How far to scroll a container this frame while a dragged card is held at `pos`
+ * near one of its edges (`start`, `end`): negative toward start, 0 away from both. */
+function edgeScroll(pos, start, end, zone = 40, max = 14) {
+  if (end - start < zone * 2) zone = (end - start) / 3;
+  if (pos < start + zone) return -Math.ceil(max * Math.min(1, (start + zone - pos) / zone));
+  if (pos > end - zone) return Math.ceil(max * Math.min(1, (pos - (end - zone)) / zone));
+  return 0;
+}
+
 /** Where a drop lands, from the cards just above and below the pointer:
  * the id to land after, null for the top, or undefined if it can't be told. */
 function dropAfter(sortedIds, movedId, aboveId, belowId) {
@@ -654,6 +673,17 @@ class LabelSettings extends PluginSettingTab {
   display() {
     const { containerEl } = this;
     containerEl.empty();
+    new Setting(containerEl).setName("Phone drag hold")
+      .setDesc("How long to hold a card on a phone or tablet before it can be dragged. \"Phone's own\" uses the system drag, which needs a longer hold.")
+      .addDropdown((dd) => {
+        for (const ms of HOLD_CHOICES) dd.addOption(String(ms), ms ? `${ms} ms` : "Phone's own");
+        dd.setValue(String(this.plugin.settings.touchHoldMs));
+        dd.onChange(async (v) => {
+          this.plugin.settings.touchHoldMs = Number(v);
+          await this.plugin.saveData(this.plugin.settings);
+        });
+      });
+    containerEl.createEl("h3", { text: "Label colors" });
     containerEl.createEl("p", { text: "Colors for card labels. \"Auto\" picks a stable color from the label's name." });
     const labels = this.plugin.allLabels();
     if (!labels.length) containerEl.createEl("p", { text: "No card has a label yet. Use \"Labels…\" in a card's menu." });
@@ -670,7 +700,7 @@ class LabelSettings extends PluginSettingTab {
 
 module.exports = class KanbanCardActions extends Plugin {
   async onload() {
-    this.settings = Object.assign({ labelColors: {} }, await this.loadData());
+    this.settings = Object.assign({ labelColors: {}, touchHoldMs: DEFAULT_HOLD }, await this.loadData());
     this.addSettingTab(new LabelSettings(this.app, this));
 
     this.registerEvent(this.app.workspace.on("file-menu", (menu, file) => {
@@ -750,6 +780,7 @@ module.exports = class KanbanCardActions extends Plugin {
     this.installCardButtons();
     this.installNewCardForm();
     this.installDragOrder();
+    if (Platform.isMobile) this.installTouchDrag();
 
     if (!Platform.isMobile) {
       const fix = (file) => { void this.fixUnsafeName(file); };
@@ -1354,6 +1385,8 @@ module.exports = class KanbanCardActions extends Plugin {
     const end = (e) => {
       if (!this.drag) return;
       const drag = this.drag;
+      // the tap that ends a touch drag must not also open the card
+      if (drag.touch) this.suppressClickUntil = Date.now() + 700;
       this.endDragTracking();
       const point = pointOf(e) ?? drag.point;
       if (!point || !this.slotAtPoint(drag, point)) return; // released outside a column
@@ -1389,10 +1422,112 @@ module.exports = class KanbanCardActions extends Plugin {
   }
 
   endDragTracking() {
+    const drag = this.drag;
+    if (drag?.touch) {
+      drag.card.draggable = drag.wasDraggable;
+      drag.card.removeClass("kca-touch-lifted");
+      document.body.removeClass("kca-touch-dragging");
+    }
     this.drag = null;
     if (this.slotFrame) window.cancelAnimationFrame(this.slotFrame);
     this.slotFrame = null;
     this.showDropLine(null);
+  }
+
+  installTouchDrag() {
+    let pending = null; // a hold that may become a drag: { card, start, wasDraggable, timer }
+    const clear = () => {
+      if (!pending) return;
+      window.clearTimeout(pending.timer);
+      pending.card.draggable = pending.wasDraggable;
+      pending = null;
+    };
+    const touchPoint = (e) => {
+      const t = e.touches?.[0];
+      return t ? { x: t.clientX, y: t.clientY } : null;
+    };
+    this.registerDomEvent(document, "touchstart", (e) => {
+      clear();
+      const ms = this.settings.touchHoldMs;
+      if (!ms || e.touches.length !== 1 || this.drag) return;
+      const card = e.target?.closest?.(".bases-kanban-card");
+      if (!card || e.target.closest(".kca-card-btn")) return;
+      pending = { card, start: touchPoint(e), wasDraggable: card.draggable };
+      // the system drag would lift the same card after a longer hold
+      card.draggable = false;
+      pending.timer = window.setTimeout(() => {
+        const p = pending;
+        pending = null;
+        if (p && p.card.isConnected) this.beginTouchDrag(p);
+        else if (p) p.card.draggable = p.wasDraggable;
+      }, ms);
+    }, { capture: true, passive: true });
+    this.registerDomEvent(document, "touchmove", (e) => {
+      const point = touchPoint(e);
+      if (pending && point && movedPastSlop(pending.start, point)) return clear(); // scrolling
+      const drag = this.drag;
+      if (!drag?.touch || !point) return;
+      e.preventDefault(); // hold the board still while the card moves
+      if (movedPastSlop(drag.start, point)) drag.moved = true;
+    }, { capture: true, passive: false });
+    for (const ev of ["touchend", "touchcancel"]) this.registerDomEvent(document, ev, clear, { capture: true });
+    // A long hold also asks for the card's menu. Before the card has moved, let the
+    // menu win; once it is being dragged, the menu would only get in the way.
+    this.registerDomEvent(document, "contextmenu", (e) => {
+      const drag = this.drag;
+      if (!drag?.touch) return;
+      if (drag.moved) { e.preventDefault(); e.stopPropagation(); }
+      else this.endDragTracking();
+    }, { capture: true });
+    this.registerDomEvent(document, "click", (e) => {
+      if (Date.now() < (this.suppressClickUntil ?? 0)) { e.preventDefault(); e.stopPropagation(); }
+    }, { capture: true });
+  }
+
+  beginTouchDrag({ card, start, wasDraggable }) {
+    this.drag = {
+      card, key: this.cardKey(card), file: this.fileForCard(card), slot: null, point: start, start,
+      home: card.closest(".bases-kanban-column"), touch: true, wasDraggable, moved: false,
+    };
+    card.addClass("kca-touch-lifted");
+    document.body.addClass("kca-touch-dragging");
+    const step = () => {
+      const drag = this.drag;
+      if (!drag?.touch || drag.card !== card) return;
+      this.edgeScrollFor(drag.point);
+      if (this.slotAtPoint(drag, drag.point)) this.showDropLine(drag.slot);
+      window.requestAnimationFrame(step);
+    };
+    window.requestAnimationFrame(step);
+  }
+
+  /** Scrolls the board sideways, and the column under the finger up or down, while
+   * a dragged card is held near their edges, so other columns and cards can be reached. */
+  edgeScrollFor({ x, y }) {
+    const under = document.elementsFromPoint(x, y);
+    const scroller = (axis) => {
+      for (const start of under) {
+        for (let el = start; el && el !== document.body; el = el.parentElement) {
+          const style = getComputedStyle(el);
+          const overflow = axis === "x" ? style.overflowX : style.overflowY;
+          const room = axis === "x" ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight;
+          if (room > 1 && /auto|scroll/.test(overflow)) return el;
+        }
+      }
+      return null;
+    };
+    const h = scroller("x");
+    if (h) {
+      const r = h.getBoundingClientRect();
+      const dx = edgeScroll(x, r.left, r.right);
+      if (dx) h.scrollLeft += dx;
+    }
+    const v = scroller("y");
+    if (v) {
+      const r = v.getBoundingClientRect();
+      const dy = edgeScroll(y, r.top, r.bottom);
+      if (dy) v.scrollTop += dy;
+    }
   }
 
   /** Records on `drag` the column under `point` and the cards just above and below
@@ -1447,6 +1582,10 @@ module.exports = class KanbanCardActions extends Plugin {
     if (!card) return;
     const { status, above, below } = drag.slot;
     const isThere = (fm) => statusText(fm?.status) === status;
+    // the Kanban moves a card between columns only for its own drag
+    if (drag.touch && statusText(card.status) !== status) {
+      await this.app.fileManager.processFrontMatter(file, (fm) => { fm.status = status; });
+    }
     if (statusText(card.status) !== status && !(await this.waitForCache(file, isThere, 2000))) return;
     const column = this.columnEntries(card.board, status);
     const [aboveFile, belowFile] = await Promise.all([above, below].map((k) => this.resolveCard(k, card.board)));
@@ -1521,5 +1660,5 @@ module.exports.helpers = {
   priorityColor, applyPriority,
   parseDue, countdown, dueValue, applyDue,
   parseEstimate, formatEstimate, applyEstimate, metaChips,
-  newCardYaml, swatchChoice,
+  newCardYaml, swatchChoice, movedPastSlop, edgeScroll,
 };

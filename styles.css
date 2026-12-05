@@ -113,14 +113,34 @@
 .bases-kanban-card-property[data-property="note.labels"] .value-list-gap {
   display: none;
 }
+/* Label chips and the meta strip's chips share one fixed size (the due chip's), so
+   a theme or the phone's own styles can't make one kind of bubble bigger. */
+.bases-kanban-card .bases-kanban-card-line .kca-chip,
+.bases-kanban-card .bases-kanban-card-line .kca-meta-chip {
+  box-sizing: border-box;
+  height: 13px;
+  margin: 0;
+  border: none;
+  font-size: 9px;
+  font-weight: var(--font-normal);
+  line-height: 13px;
+  vertical-align: middle;
+}
+.bases-kanban-card .bases-kanban-card-line .kca-chip * {
+  font-size: inherit;
+  line-height: inherit;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: none;
+  color: inherit;
+}
 .bases-kanban-card .kca-chip {
   display: inline-block;
   width: fit-content;
   max-width: 100%;
   padding: 0 4px;
   border-radius: var(--radius-s);
-  font-size: 9px;
-  line-height: 13px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -425,4 +445,16 @@
 }
 body.kca-dragging .bases-kanban-card-drop-placeholder {
   visibility: hidden;
+}
+
+/* phone drag (main.js installTouchDrag): the held card lifts while it moves */
+.bases-kanban-card.kca-touch-lifted {
+  opacity: 0.6;
+  transform: scale(1.02);
+  box-shadow: var(--shadow-l);
+}
+body.kca-touch-dragging {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
