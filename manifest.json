@@ -1,9 +1,9 @@
 {
   "id": "kanban-card-actions",
   "name": "Kanban Card Actions",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "minAppVersion": "1.14.0",
-  "description": "Trello-style actions for Bases Kanban cards: archive, drag to reorder, labels with colors, priority, due-date countdowns and time estimates.",
+  "description": "Trello-style actions for Bases Kanban cards: archive, drag to reorder, colored labels, priority, due-date countdowns, time estimates and dependencies.",
   "author": "altoncheng",
   "isDesktopOnly": false,
   "authorUrl": "https://github.com/altoncheng"

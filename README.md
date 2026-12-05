@@ -2,6 +2,8 @@
 
 An Obsidian plugin that adds Trello-style card actions to the **Bases Kanban** view.
 
+![Demo: card chips, dependencies, one-tap archive, drag to reorder, the new-card form and label colors](docs/demo.gif)
+
 ## How boards are set up
 
 A board is a `.base` file whose filter is `board == "<Board name>"`, with a Kanban view grouped by `status`. Each card is a note with frontmatter like:
@@ -52,7 +54,7 @@ The strip is drawn in the labels row, so a board shows priority, due date and es
 
 ## Install
 
-Until it's in Obsidian's community plugin list: download `main.js`, `manifest.json` and `styles.css` from the latest [release](../../releases) into `<vault>/.obsidian/plugins/kanban-card-actions/`, then turn the plugin on in Settings → Community plugins. Needs Obsidian 1.14 or later (Bases with the Kanban view).
+Until it's in Obsidian's community plugin list: download `main.js`, `manifest.json` and `styles.css` from the latest [release](https://github.com/altoncheng/kanban-card-actions/releases/latest) into `<vault>/.obsidian/plugins/kanban-card-actions/`, then turn the plugin on in Settings → Community plugins. Needs Obsidian 1.14 or later (Bases with the Kanban view).
 
 ## Development
 
