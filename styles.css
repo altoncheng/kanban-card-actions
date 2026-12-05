@@ -133,9 +133,119 @@
   content: none;
 }
 
+/* Meta strip: priority flag, due countdown and estimate share the labels row
+   (main.js paintMeta), since every listed property adds a row to every card.
+   The strip comes first; the labels follow and are cut off when the row is full. */
+.bases-kanban-card-line.kca-has-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.kca-has-meta > .value-list-container {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* labels keep their width; only the last one is cut off, rather than all of them
+   shrinking to "Li…" */
+.kca-has-meta .value-list-element:not(:last-child) {
+  flex-shrink: 0;
+}
+.kca-has-meta .value-list-element:last-child {
+  min-width: 0;
+}
+.kca-meta {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+.kca-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+  border-radius: var(--radius-s);
+  font-size: 9px;
+  line-height: 13px;
+  color: var(--kca-c, var(--text-muted));
+}
+.kca-meta-priority,
+.kca-meta-due {
+  background-color: color-mix(in srgb, var(--kca-c) 16%, transparent);
+}
+.kca-meta-priority {
+  padding: 0 3px;
+}
+.kca-meta-estimate {
+  padding: 0;
+}
+.kca-meta-priority::before,
+.kca-meta-estimate::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  background-color: currentColor;
+}
+.kca-meta-estimate::before {
+  margin-inline-end: 2px;
+}
+/* Lucide "flag" */
+.kca-meta-priority::before {
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z'/%3E%3Cline x1='4' y1='22' x2='4' y2='15'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z'/%3E%3Cline x1='4' y1='22' x2='4' y2='15'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+/* Lucide "clock" */
+.kca-meta-estimate::before {
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpolyline points='12 6 12 12 16 14'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpolyline points='12 6 12 12 16 14'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+/* If a view also lists priority, due or estimate as rows, they show the Kanban's
+   plain values; keep them inside their 14px row. */
+.bases-kanban-card-property[data-property="note.due"] .bases-kanban-card-line,
+.bases-kanban-card-property[data-property="note.estimate"] .bases-kanban-card-line {
+  padding-block: 0;
+  font-size: 11px;
+  line-height: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* no "—" placeholder when a card has no value for these */
+.bases-kanban-card-property[data-property="note.priority"] .bases-kanban-card-line:empty::before,
+.bases-kanban-card-property[data-property="note.due"] .bases-kanban-card-line:empty::before,
+.bases-kanban-card-property[data-property="note.estimate"] .bases-kanban-card-line:empty::before {
+  content: none;
+}
+
+/* Due date and estimate forms */
+.kca-form-row,
+.kca-form-picks,
+.kca-form-buttons {
+  display: flex;
+  gap: var(--size-4-2);
+  margin-bottom: var(--size-4-3);
+}
+.kca-form-row input {
+  flex: 1;
+}
+.kca-form > input {
+  display: block;
+  width: 100%;
+  margin-bottom: var(--size-4-3);
+}
+.kca-form-picks {
+  flex-wrap: wrap;
+}
+.kca-form-buttons {
+  justify-content: flex-end;
+  margin-bottom: 0;
+}
+
 /* "+ New" form */
-.kca-new-card input,
-.kca-new-card textarea {
+.kca-new-card > input,
+.kca-new-card > textarea {
   display: block;
   width: 100%;
   margin-bottom: var(--size-4-2);
@@ -146,4 +256,173 @@
 .kca-new-card-buttons {
   display: flex;
   justify-content: flex-end;
+}
+
+/* optional fields: one compact row each */
+.kca-new-card-fields {
+  margin-bottom: var(--size-4-3);
+}
+.kca-field {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  min-height: 30px;
+  margin-top: var(--size-4-1);
+}
+.kca-field-name {
+  flex: 0 0 64px;
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+.kca-field-value {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--size-4-1);
+  flex: 1;
+  min-width: 0;
+}
+.kca-field-hint {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-faint);
+}
+.kca-field-error {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-error);
+  margin-left: calc(64px + var(--size-4-2));
+}
+.kca-field-error:empty {
+  display: none;
+}
+.kca-new-card-fields input[type="date"] {
+  width: auto;
+}
+.kca-seg {
+  display: flex;
+}
+.kca-new-card button.kca-seg-btn,
+.kca-new-card button.kca-pick {
+  cursor: pointer;
+  height: 26px;
+  padding: 0 var(--size-4-2);
+  font-size: var(--font-ui-smaller);
+  box-shadow: none;
+  border: 1px solid var(--background-modifier-border);
+  background: transparent;
+  color: var(--kca-c, var(--text-muted));
+  gap: 3px;
+}
+.kca-new-card button.kca-seg-btn {
+  border-radius: 0;
+  margin-left: -1px;
+}
+.kca-new-card button.kca-seg-btn:first-child {
+  border-radius: var(--radius-s) 0 0 var(--radius-s);
+}
+.kca-new-card button.kca-seg-btn:last-child {
+  border-radius: 0 var(--radius-s) var(--radius-s) 0;
+}
+.kca-new-card button.kca-seg-btn.is-active,
+.kca-new-card button.kca-pick.is-active {
+  background: color-mix(in srgb, var(--kca-c, var(--text-muted)) 18%, transparent);
+  color: var(--kca-c, var(--text-normal));
+}
+.kca-seg-icon,
+.kca-seg-icon svg {
+  width: 11px;
+  height: 11px;
+  display: inline-flex;
+}
+.kca-estimate-input {
+  width: 64px;
+  height: 26px;
+  font-size: var(--font-ui-smaller);
+}
+.kca-label-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-1);
+  flex: 1;
+  min-width: 0;
+}
+.kca-label-tools {
+  display: flex;
+  margin-left: auto;
+}
+.kca-label-toggle,
+.kca-new-card button.kca-label-toggle {
+  cursor: pointer;
+  height: 22px;
+  padding: 0 var(--size-4-2);
+  font-size: var(--font-ui-smaller);
+  border-radius: var(--radius-s);
+  box-shadow: none;
+  background: transparent;
+  border: 1px dashed var(--background-modifier-border-hover);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+}
+.kca-label-toggle.is-active,
+.kca-new-card button.kca-label-toggle.is-active {
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--kca-c) 20%, transparent);
+  color: var(--kca-c);
+}
+.kca-new-label {
+  display: block;
+  width: calc(100% - 64px - var(--size-4-2));
+  margin: var(--size-4-1) 0 0 calc(64px + var(--size-4-2));
+  height: 26px;
+  font-size: var(--font-ui-smaller);
+}
+
+/* Manage labels */
+.kca-manage-row {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-3);
+  padding: var(--size-4-2) 0;
+  border-top: 1px solid var(--background-modifier-border);
+}
+.kca-manage-row .kca-label-toggle {
+  cursor: default;
+}
+.kca-swatches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.kca-manage-labels button.kca-swatch {
+  cursor: pointer;
+  width: 16px;
+  height: 16px;
+  min-width: 0;
+  padding: 0;
+  border-radius: 50%;
+  border: none;
+  box-shadow: none;
+  background: var(--kca-c);
+}
+.kca-manage-labels button.kca-swatch.is-active {
+  box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 3.5px var(--kca-c);
+}
+.kca-manage-labels button.kca-swatch.is-auto {
+  outline: 1.5px dashed var(--kca-c);
+  outline-offset: 2px;
+}
+
+/* drag to reorder: the line marks where the card lands. The Kanban's own
+   placeholder marks where its sort would put the card, so it is hidden mid-drag. */
+.kca-drop-line {
+  position: fixed;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--interactive-accent);
+  pointer-events: none;
+  z-index: var(--layer-dragged-item, 1000);
+}
+body.kca-dragging .bases-kanban-card-drop-placeholder {
+  visibility: hidden;
 }

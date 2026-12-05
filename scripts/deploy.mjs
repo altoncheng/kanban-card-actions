@@ -1,7 +1,7 @@
 // Copy the plugin into a vault for a live test:
 //   npm run deploy -- "/path/to/vault"        (or set OBSIDIAN_VAULT)
 // Installs into every Obsidian config folder at the vault root (`.obsidian`, plus any
-// per-device override such as `.obsidian-windows`), so all devices get the same build.
+// per-device override folder), so all devices get the same build.
 // Then reload Obsidian or toggle the plugin off and on.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";

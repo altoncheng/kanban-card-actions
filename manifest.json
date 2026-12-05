@@ -1,9 +1,10 @@
 {
   "id": "kanban-card-actions",
   "name": "Kanban Card Actions",
-  "version": "1.3.0",
+  "version": "1.7.0",
   "minAppVersion": "1.14.0",
-  "description": "Archive, restore, move, and color-label Bases Kanban cards from the card's right-click menu or the command palette.",
-  "author": "Alton (written with Claude)",
-  "isDesktopOnly": false
+  "description": "Trello-style actions for Bases Kanban cards: archive, drag to reorder, labels with colors, priority, due-date countdowns and time estimates.",
+  "author": "altoncheng",
+  "isDesktopOnly": false,
+  "authorUrl": "https://github.com/altoncheng"
 }

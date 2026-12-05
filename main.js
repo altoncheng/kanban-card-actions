@@ -10,6 +10,7 @@
  *   Restore card    status -> `archived_from` (or the first column), drops `archived_from`
  *   Move to column  status -> the chosen column
  *   Labels…         toggles a name in the card's `labels` list
+ *   Manage labels…  picks each label's color from the board
  *
  * The card goes to the top of its new column (position = lowest there minus one).
  *
@@ -22,7 +23,8 @@
  * popover. The popover makes Untitled.md at once, writes its properties, renames
  * it as you type the title, and autosaves the body, all while a sync service
  * (iCloud, for one) is still uploading the file, which is what splits a card into "Name 2.md" copies. The
- * form writes nothing until Add, then creates the finished note in one write.
+ * form writes nothing until Add, then creates the finished note in one write,
+ * with any priority, due date, estimate and labels chosen in it.
  * Any other base still gets Obsidian's own popover.
  */
 "use strict";
@@ -72,10 +74,261 @@ function cardParts(rawTitle, rawNotes) {
   return { name, body };
 }
 
+/* ---------- card order ----------
+ * A column shows cards by `position` ascending (no number counts as NO_POSITION,
+ * like the board's `order` formula), then by creation time. A card entry here is
+ * { id, position, ctime } plus board/status when filtering. */
+const NO_POSITION = 1000000;
+const numericPosition = (c) => (typeof c.position === "number" && Number.isFinite(c.position) ? c.position : null);
+const sortValue = (c) => numericPosition(c) ?? NO_POSITION;
+
+function sortColumn(cards) {
+  return [...cards].sort((a, b) => sortValue(a) - sortValue(b) || (a.ctime ?? 0) - (b.ctime ?? 0));
+}
+
+/** A status as the column header shows it: links and numbers compare as text. */
+const statusText = (v) => (v == null ? "" : String(v).trim());
+
+function columnCards(cards, board, status) {
+  return cards.filter((c) => c.board === board && c.status === status);
+}
+
+/** The card a move should land after (null = the top), or undefined if it can't move. */
+function moveTarget(sorted, movedId, dir) {
+  const i = sorted.findIndex((c) => c.id === movedId);
+  const last = sorted.length - 1;
+  if (i < 0) return undefined;
+  if (dir === "up") return i === 0 ? undefined : i === 1 ? null : sorted[i - 2].id;
+  if (dir === "down") return i === last ? undefined : sorted[i + 1].id;
+  if (dir === "top") return i === 0 ? undefined : null;
+  if (dir === "bottom") return i === last ? undefined : sorted[last].id;
+  return undefined;
+}
+
+/** The cards just above and below a drop at height `y`, from the cards' screen
+ * boxes ({top, bottom}, any order): a card counts as above once the pointer is
+ * past its middle. Either side is null when there is no card there. */
+function slotAt(boxes, y) {
+  const sorted = boxes.filter((b) => b.bottom > b.top).sort((a, b) => a.top - b.top);
+  const k = sorted.findIndex((b) => y < (b.top + b.bottom) / 2);
+  const split = k < 0 ? sorted.length : k;
+  return { above: sorted[split - 1] ?? null, below: sorted[split] ?? null };
+}
+
+/** Where a drop lands, from the cards just above and below the pointer:
+ * the id to land after, null for the top, or undefined if it can't be told. */
+function dropAfter(sortedIds, movedId, aboveId, belowId) {
+  const others = sortedIds.filter((id) => id !== movedId);
+  if (aboveId && others.includes(aboveId)) return aboveId;
+  if (belowId && belowId !== movedId) {
+    const k = others.indexOf(belowId);
+    return k < 0 ? undefined : k === 0 ? null : others[k - 1];
+  }
+  return others.length ? undefined : null;
+}
+
+/** Position writes that put `movedId` right after `afterId` (null = top). Usually
+ * only the moved card is written, halfway between its new neighbours; when they
+ * leave no room (equal or missing positions) the column is renumbered 1, 2, 3… in
+ * its current order first, writing only the cards whose number changes. `cards`
+ * is the target column, plus the moved card if it comes from another column. */
+function planMove(cards, movedId, afterId) {
+  const sorted = sortColumn(cards);
+  const at = sorted.findIndex((c) => c.id === movedId);
+  if (at < 0) return [];
+  const others = sorted.filter((c) => c.id !== movedId);
+  if (!others.length) return [];
+  const k = afterId == null ? 0 : others.findIndex((c) => c.id === afterId) + 1;
+  if (afterId != null && k === 0) return []; // unknown neighbour
+  if ((at === 0 ? null : sorted[at - 1].id) === (afterId ?? null)) return []; // already there
+
+  const slot = (pos) => {
+    const p = k > 0 ? pos(others[k - 1]) : undefined;
+    const n = k < others.length ? pos(others[k]) : undefined;
+    if (p === null || n === null) return null;
+    if (p === undefined) return n - 1;
+    if (n === undefined) return p + 1;
+    const mid = (p + n) / 2;
+    return mid > p && mid < n ? mid : null; // after many halvings no number fits between
+  };
+  const writes = [];
+  let position = slot(numericPosition);
+  if (position === null) {
+    const renumbered = new Map(sorted.map((c, i) => [c.id, i + 1]));
+    for (const c of others) {
+      if (numericPosition(c) !== renumbered.get(c.id)) writes.push({ id: c.id, position: renumbered.get(c.id) });
+    }
+    position = slot((c) => renumbered.get(c.id));
+  }
+  if (position !== numericPosition(sorted[at])) writes.push({ id: movedId, position });
+  return writes;
+}
+
+/* ---------- priority ---------- */
+const PRIORITY = "priority";
+const PRIORITY_LEVELS = ["high", "medium", "low"];
+const PRIORITY_COLORS = { high: "red", medium: "orange", low: "blue" };
+
+function priorityColor(value) {
+  return typeof value === "string" ? PRIORITY_COLORS[value.trim().toLowerCase()] ?? null : null;
+}
+
+function applyPriority(fm, level) {
+  if (level) fm[PRIORITY] = level;
+  else delete fm[PRIORITY];
+}
+
+/* ---------- due date ----------
+ * `due` is a local date (2026-12-10) or date and time (2026-12-10T17:00). */
+const DUE = "due";
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function parseDue(value) {
+  if (typeof value !== "string") return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2})?)?$/.exec(value.trim());
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const timed = m[4] !== undefined;
+  const [hh, mi] = timed ? [Number(m[4]), Number(m[5])] : [0, 0];
+  if (hh > 23 || mi > 59) return null;
+  const date = new Date(y, mo - 1, d, hh, mi);
+  if (date.getFullYear() !== y || date.getMonth() !== mo - 1 || date.getDate() !== d) return null;
+  return { date, timed };
+}
+
+const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+// rounded, so a daylight-saving day still counts as one
+const calendarDays = (from, to) => Math.round((startOfDay(to) - startOfDay(from)) / DAY_MS);
+
+/** Countdown chip for a card ({ due, status, done }) at `now`: { text, color } or null. */
+function countdown(card, now) {
+  if (card.status === ARCHIVE || card.done === true) return null;
+  const due = parseDue(card.due);
+  if (!due) return null;
+  const ms = due.date - now;
+  if (due.timed && Math.abs(ms) < DAY_MS) {
+    const minutes = Math.abs(ms) / 60000;
+    const amount = minutes >= 60 ? `${Math.floor(minutes / 60)}h` : `${Math.max(1, Math.ceil(minutes))}m`;
+    return ms < 0 ? { text: `${amount} overdue`, color: "red" } : { text: `${amount} left`, color: "orange" };
+  }
+  const days = calendarDays(now, due.date);
+  if (days < 0) return { text: `${-days}d overdue`, color: "red" };
+  if (days === 0) return { text: "today", color: "orange" };
+  return { text: `${days}d left`, color: days <= 2 ? "orange" : days <= 7 ? "yellow" : "gray" };
+}
+
+/** Frontmatter value from the form's date (YYYY-MM-DD) and optional time (HH:MM). */
+function dueValue(date, time) {
+  if (!date) return null;
+  return time ? `${date}T${time}` : date;
+}
+
+function applyDue(fm, value) {
+  if (value) fm[DUE] = value;
+  else delete fm[DUE];
+}
+
+/* ---------- time estimate ----------
+ * `estimate` is a duration like 15m, 2h, 1.5h, 1h30m or 1d (a working day: 8h). */
+const ESTIMATE = "estimate";
+const UNIT_MINUTES = { d: 480, h: 60, m: 1 };
+
+/** Minutes in a duration, or null if it can't be read or isn't above zero. */
+function parseEstimate(text) {
+  if (typeof text !== "string") return null;
+  const s = text.trim().toLowerCase();
+  if (!/^(\d+(\.\d+)?\s*[dhm]\s*)+$/.test(s)) return null;
+  let total = 0;
+  for (const [, n, , unit] of s.matchAll(/(\d+(\.\d+)?)\s*([dhm])/g)) total += Number(n) * UNIT_MINUTES[unit];
+  total = Math.round(total);
+  return total > 0 ? total : null;
+}
+
+function formatEstimate(minutes) {
+  const d = Math.floor(minutes / UNIT_MINUTES.d);
+  const h = Math.floor((minutes % UNIT_MINUTES.d) / 60);
+  const m = minutes % 60;
+  return `${d ? `${d}d` : ""}${h ? `${h}h` : ""}${m ? `${m}m` : ""}` || "0m";
+}
+
+function applyEstimate(fm, minutes) {
+  if (minutes) fm[ESTIMATE] = formatEstimate(minutes);
+  else delete fm[ESTIMATE];
+}
+
+/* ---------- meta strip ----------
+ * Every card has the same height and each listed property adds a row to all of
+ * them, so priority, due and estimate share the labels row as one compact strip. */
+
+/** "1d left" → "1d", "3d overdue" → "3d late", "today" stays. */
+const shortCountdown = (text) => text.replace(/ left$/, "").replace(/ overdue$/, " late");
+
+/** The strip's chips for a card's frontmatter at `now`, in display order:
+ * [{ kind, text, color, title }]. Missing or unreadable values are skipped. */
+function metaChips(fm, now) {
+  if (!fm) return [];
+  const chips = [];
+  const prio = priorityColor(fm[PRIORITY]);
+  if (prio) {
+    const level = fm[PRIORITY].trim().toLowerCase();
+    chips.push({ kind: "priority", text: "", color: prio, title: `${level[0].toUpperCase()}${level.slice(1)} priority` });
+  }
+  const left = countdown({ due: fm[DUE], status: fm.status, done: fm.done }, now);
+  if (left) {
+    const when = String(fm[DUE]).trim().replace("T", " ");
+    chips.push({ kind: "due", text: shortCountdown(left.text), color: left.color, title: `Due ${when} · ${left.text}` });
+  }
+  const minutes = parseEstimate(typeof fm[ESTIMATE] === "number" ? `${fm[ESTIMATE]}h` : fm[ESTIMATE]);
+  if (minutes) {
+    const text = formatEstimate(minutes);
+    chips.push({ kind: "estimate", text, color: null, title: `Estimate: ${text}` });
+  }
+  return chips;
+}
+
+/* ---------- new card fields ---------- */
+
+/** Labels as typed: trimmed, blanks dropped, each name once (ignoring case). */
+function cleanLabels(labels) {
+  const seen = new Map();
+  for (const l of toLabels(labels)) if (!seen.has(labelKey(l))) seen.set(labelKey(l), l);
+  return [...seen.values()];
+}
+
+/** Frontmatter (without the --- fences) for a new card from the form's optional
+ * fields { priority, due, estimate, labels }: { yaml }, or { error: field } when a
+ * filled-in field can't be read. Blank fields are left out. */
+function newCardYaml(board, status, fields = {}) {
+  const lines = [`board: ${yamlValue(board)}`, `status: ${yamlValue(status)}`];
+  const blank = (v) => v == null || String(v).trim() === "";
+  if (!blank(fields.priority)) {
+    const level = String(fields.priority).trim().toLowerCase();
+    if (!PRIORITY_LEVELS.includes(level)) return { error: PRIORITY };
+    lines.push(`${PRIORITY}: ${level}`);
+  }
+  if (!blank(fields.due)) {
+    if (!parseDue(fields.due)) return { error: DUE };
+    lines.push(`${DUE}: ${String(fields.due).trim()}`);
+  }
+  if (!blank(fields.estimate)) {
+    const minutes = parseEstimate(fields.estimate);
+    if (!minutes) return { error: ESTIMATE };
+    lines.push(`${ESTIMATE}: ${formatEstimate(minutes)}`);
+  }
+  const labels = cleanLabels(fields.labels);
+  if (labels.length) lines.push(`${LABELS}:`, ...labels.map((l) => `  - ${yamlValue(l)}`));
+  return { yaml: lines.join("\n") };
+}
+
+/** A label's color after a swatch click: that color, or automatic (null) when it
+ * was already the set color. */
+const swatchChoice = (current, clicked) => (current === clicked ? null : clicked);
+
 class NewCardModal extends Modal {
-  constructor(app, column, draft, onSubmit, onClose) {
-    super(app);
-    this.column = column;
+  constructor(plugin, target, draft, onSubmit, onClose) {
+    super(plugin.app);
+    this.plugin = plugin;
+    this.target = target;
     this.draft = draft;
     this.onSubmit = onSubmit;
     this.onDone = onClose;
@@ -84,12 +337,16 @@ class NewCardModal extends Modal {
   }
   onOpen() {
     const { contentEl } = this;
-    this.titleEl.setText(`New card in ${this.column}`);
+    const d = this.draft ?? {};
+    this.titleEl.setText(`New card in ${this.target.status}`);
     contentEl.addClass("kca-new-card");
     this.titleInput = contentEl.createEl("input", { type: "text", attr: { placeholder: "Title" } });
-    this.notesInput = contentEl.createEl("textarea", { attr: { placeholder: "Notes (optional)", rows: "6" } });
-    this.titleInput.value = this.draft?.title ?? "";
-    this.notesInput.value = this.draft?.notes ?? "";
+    this.notesInput = contentEl.createEl("textarea", { attr: { placeholder: "Notes (optional)", rows: "4" } });
+    this.titleInput.value = d.title ?? "";
+    this.notesInput.value = d.notes ?? "";
+    this.priority = d.priority ?? null;
+    this.labels = cleanLabels(d.labels);
+    this.buildFields(contentEl.createDiv("kca-new-card-fields"), d);
     this.addBtn = contentEl.createDiv("kca-new-card-buttons").createEl("button", { text: "Add card", cls: "mod-cta" });
     this.addBtn.addEventListener("click", () => this.submit());
     this.titleInput.addEventListener("keydown", (e) => {
@@ -100,21 +357,164 @@ class NewCardModal extends Modal {
     });
     this.titleInput.focus();
   }
+  row(el, name) {
+    const row = el.createDiv("kca-field");
+    row.createSpan({ cls: "kca-field-name", text: name });
+    return row.createDiv("kca-field-value");
+  }
+  buildFields(el, d) {
+    // priority: None / High / Med / Low
+    const seg = this.row(el, "Priority").createDiv("kca-seg");
+    const prioBtns = [];
+    for (const level of [null, ...PRIORITY_LEVELS]) {
+      const b = seg.createEl("button", { cls: "kca-seg-btn" });
+      if (level) {
+        setIcon(b.createSpan("kca-seg-icon"), "lucide-flag");
+        b.style.setProperty("--kca-c", colorVar(PRIORITY_COLORS[level]));
+      }
+      b.createSpan({ text: level ? { high: "High", medium: "Med", low: "Low" }[level] : "None" });
+      b.addEventListener("click", () => { this.priority = level; paintPrio(); });
+      prioBtns.push([level, b]);
+    }
+    const paintPrio = () => prioBtns.forEach(([l, b]) => b.toggleClass("is-active", l === this.priority));
+    paintPrio();
+
+    // due: date only; the card's own form sets a time
+    const due = this.row(el, "Due");
+    this.dueInput = due.createEl("input", { type: "date" });
+    this.dueInput.value = d.due ?? "";
+    const hint = due.createSpan("kca-field-hint");
+    const paintDue = () => hint.setText(countdown({ due: this.dueInput.value }, new Date())?.text ?? "");
+    this.dueInput.addEventListener("input", paintDue);
+    paintDue();
+
+    // estimate: picks fill the box; the box is what gets saved
+    const est = this.row(el, "Estimate");
+    const pickBtns = ["30m", "1h", "2h", "1d"].map((pick) => {
+      const b = est.createEl("button", { cls: "kca-pick", text: pick });
+      b.addEventListener("click", () => { this.estimateInput.value = pick; paintEst(); });
+      return [pick, b];
+    });
+    this.estimateInput = est.createEl("input", { type: "text", cls: "kca-estimate-input", attr: { placeholder: "other" } });
+    this.estimateInput.value = d.estimate ?? "";
+    this.estimateError = el.createDiv({ cls: "kca-field-error" });
+    const paintEst = () => {
+      const minutes = parseEstimate(this.estimateInput.value);
+      pickBtns.forEach(([p, b]) => b.toggleClass("is-active", minutes != null && minutes === parseEstimate(p)));
+      this.estimateError.setText("");
+    };
+    this.estimateInput.addEventListener("input", paintEst);
+    paintEst();
+
+    // labels: the board's labels as toggles, + to add one, palette to color them
+    const labelsRow = this.row(el, "Labels");
+    this.chipsEl = labelsRow.createDiv("kca-label-chips");
+    this.paintLabelChips();
+    const tools = labelsRow.createDiv("kca-label-tools");
+    const add = tools.createDiv({ cls: "clickable-icon", attr: { "aria-label": "Add a label" } });
+    setIcon(add, "lucide-plus");
+    const palette = tools.createDiv({ cls: "clickable-icon", attr: { "aria-label": "Manage labels" } });
+    setIcon(palette, "lucide-palette");
+    palette.addEventListener("click", () => {
+      new ManageLabelsModal(this.plugin, this.target.board, this.labels, () => this.paintLabelChips()).open();
+    });
+    this.newLabelInput = el.createEl("input", { type: "text", cls: "kca-new-label", attr: { placeholder: "New label, then Enter" } });
+    this.newLabelInput.hide();
+    add.addEventListener("click", () => { this.newLabelInput.show(); this.newLabelInput.focus(); });
+    this.newLabelInput.addEventListener("keydown", (e) => {
+      if (e.isComposing) return;
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); this.newLabelInput.value = ""; this.newLabelInput.hide(); return; }
+      if (e.key !== "Enter") return;
+      e.preventDefault(); // Enter here adds the label, not the card
+      const name = this.newLabelInput.value.trim();
+      if (name) {
+        this.labels = cleanLabels([...this.labels, name]);
+        this.extraLabels = cleanLabels([...(this.extraLabels ?? []), name]);
+        this.paintLabelChips();
+      }
+      this.newLabelInput.value = "";
+      this.newLabelInput.hide();
+    });
+  }
+  paintLabelChips() {
+    const known = cleanLabels([...this.plugin.allLabels(this.target.board), ...this.labels, ...(this.extraLabels ?? [])]);
+    this.chipsEl.empty();
+    if (!known.length) this.chipsEl.createSpan({ cls: "kca-field-hint", text: "No labels on this board yet" });
+    for (const label of known) {
+      const on = this.labels.some((l) => labelKey(l) === labelKey(label));
+      const chip = this.chipsEl.createEl("button", { cls: `kca-label-toggle${on ? " is-active" : ""}`, text: label });
+      chip.style.setProperty("--kca-c", this.plugin.labelColor(label));
+      chip.addEventListener("click", () => {
+        this.labels = on ? this.labels.filter((l) => labelKey(l) !== labelKey(label)) : [...this.labels, label];
+        this.paintLabelChips();
+      });
+    }
+  }
+  fields() {
+    return { priority: this.priority, due: this.dueInput.value, estimate: this.estimateInput.value, labels: this.labels };
+  }
   async submit() {
     if (this.busy) return; // a double tap must not make two cards
     if (!this.titleInput.value.trim() && !this.notesInput.value.trim()) return this.titleInput.focus();
+    if (this.estimateInput.value.trim() && !parseEstimate(this.estimateInput.value)) {
+      this.estimateError.setText("Can't read that estimate. Try 45m, 2h, 1h30m or 1d.");
+      return this.estimateInput.focus();
+    }
     this.busy = true;
     this.addBtn.disabled = true;
-    this.saved = await this.onSubmit(this.titleInput.value, this.notesInput.value);
+    this.saved = await this.onSubmit(this.titleInput.value, this.notesInput.value, this.fields());
     if (this.saved) return this.close();
     this.busy = false;
     this.addBtn.disabled = false;
   }
   onClose() {
-    // keep unsaved text for the next time the form opens
-    this.onDone(this.saved ? null : { title: this.titleInput.value, notes: this.notesInput.value });
+    // keep unsaved text and fields for the next time the form opens
+    this.onDone(this.saved ? null : { title: this.titleInput.value, notes: this.notesInput.value, ...this.fields() });
     this.contentEl.empty();
   }
+}
+
+/** One row per label with the palette's swatches; a click sets or clears its color. */
+class ManageLabelsModal extends Modal {
+  constructor(plugin, board, extra, onChange) {
+    super(plugin.app);
+    this.plugin = plugin;
+    this.board = board;
+    this.extra = extra ?? [];
+    this.onChange = onChange;
+  }
+  onOpen() {
+    this.titleEl.setText("Manage labels");
+    this.contentEl.addClass("kca-manage-labels");
+    this.paint();
+  }
+  paint() {
+    const { contentEl, plugin } = this;
+    contentEl.empty();
+    if (this.board) contentEl.createDiv({ cls: "kca-field-hint", text: this.board });
+    const labels = cleanLabels([...plugin.allLabels(this.board || undefined), ...this.extra]);
+    if (!labels.length) contentEl.createEl("p", { text: "No labels yet. Add one to a card first." });
+    for (const label of labels) {
+      const row = contentEl.createDiv("kca-manage-row");
+      const chip = row.createSpan({ cls: "kca-label-toggle is-active", text: label });
+      chip.style.setProperty("--kca-c", plugin.labelColor(label));
+      const set = plugin.settings.labelColors[labelKey(label)];
+      const swatches = row.createDiv("kca-swatches");
+      if (!set) swatches.createSpan({ cls: "kca-field-hint", text: "auto" });
+      for (const c of [...PALETTE, "gray"]) {
+        const sw = swatches.createEl("button", { cls: "kca-swatch", attr: { "aria-label": c } });
+        sw.style.setProperty("--kca-c", colorVar(c));
+        if (set === c) sw.addClass("is-active");
+        else if (!set && plugin.autoColor(label) === c) sw.addClass("is-auto");
+        sw.addEventListener("click", async () => {
+          await plugin.setLabelColor(label, swatchChoice(set, c));
+          this.paint();
+          this.onChange?.();
+        });
+      }
+    }
+  }
+  onClose() { this.contentEl.empty(); }
 }
 
 class ColumnModal extends FuzzySuggestModal {
@@ -151,6 +551,101 @@ class LabelModal extends SuggestModal {
   onChooseSuggestion(item) { this.onChoose(item.add ?? item); }
 }
 
+class PriorityModal extends SuggestModal {
+  constructor(app, current, onChoose) {
+    super(app);
+    this.current = typeof current === "string" ? current.trim().toLowerCase() : null;
+    this.onChoose = onChoose;
+    this.setPlaceholder("Set priority…");
+  }
+  // "none", not null: the chooser may skip a falsy item
+  getSuggestions(query) {
+    const q = query.trim().toLowerCase();
+    return [...PRIORITY_LEVELS, "none"].filter((l) => l.includes(q));
+  }
+  renderSuggestion(level, el) {
+    const current = PRIORITY_LEVELS.includes(this.current) ? this.current : "none";
+    el.setText(`${level === current ? "✓ " : "   "}${level[0].toUpperCase()}${level.slice(1)}`);
+  }
+  onChooseSuggestion(level) { this.onChoose(level === "none" ? null : level); }
+}
+
+/** Small form: a set of controls plus Save and Clear. */
+class FormModal extends Modal {
+  constructor(app, title, onSave, onClear) {
+    super(app);
+    this.title = title;
+    this.onSave = onSave;
+    this.onClear = onClear;
+  }
+  onOpen() {
+    this.titleEl.setText(this.title);
+    this.contentEl.addClass("kca-form");
+    this.build(this.contentEl);
+    const buttons = this.contentEl.createDiv("kca-form-buttons");
+    buttons.createEl("button", { text: "Clear" }).addEventListener("click", () => this.once(async () => {
+      await this.onClear();
+      return true;
+    }));
+    buttons.createEl("button", { text: "Save", cls: "mod-cta" }).addEventListener("click", () => this.save());
+    this.contentEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing && e.target instanceof HTMLInputElement) { e.preventDefault(); void this.save(); }
+    });
+  }
+  save() {
+    return this.once(() => this.onSave(this.value()));
+  }
+  /** Run one write at a time; a repeated Enter or click while it runs is ignored. */
+  async once(act) {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      if (await act()) this.close();
+    } finally {
+      this.busy = false;
+    }
+  }
+  onClose() { this.contentEl.empty(); }
+}
+
+class DueModal extends FormModal {
+  constructor(app, current, onSave, onClear) {
+    super(app, "Due date", onSave, onClear);
+    this.current = parseDue(current);
+  }
+  build(el) {
+    const row = el.createDiv("kca-form-row");
+    this.dateInput = row.createEl("input", { type: "date" });
+    this.timeInput = row.createEl("input", { type: "time", attr: { "aria-label": "Time (optional)" } });
+    const pad = (n) => String(n).padStart(2, "0");
+    const d = this.current?.date;
+    if (d) this.dateInput.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    if (d && this.current.timed) this.timeInput.value = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    this.dateInput.focus();
+  }
+  value() { return dueValue(this.dateInput.value, this.timeInput.value); }
+}
+
+class EstimateModal extends FormModal {
+  constructor(app, current, onSave, onClear) {
+    super(app, "Time estimate", onSave, onClear);
+    this.current = typeof current === "string" ? current : current == null ? "" : String(current);
+  }
+  build(el) {
+    const picks = el.createDiv("kca-form-picks");
+    for (const pick of ["15m", "30m", "1h", "2h", "4h", "1d"]) {
+      picks.createEl("button", { text: pick }).addEventListener("click", () => {
+        this.input.value = pick;
+        void this.save();
+      });
+    }
+    this.input = el.createEl("input", { type: "text", attr: { placeholder: "e.g. 45m, 2h, 1h30m, 1d" } });
+    this.input.value = this.current;
+    this.input.focus();
+  }
+  value() { return this.input.value; }
+}
+
 class LabelSettings extends PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
@@ -167,12 +662,7 @@ class LabelSettings extends PluginSettingTab {
         dd.addOption("", `Auto (${this.plugin.autoColor(label)})`);
         for (const c of [...PALETTE, "gray"]) dd.addOption(c, c);
         dd.setValue(this.plugin.settings.labelColors[labelKey(label)] ?? "");
-        dd.onChange(async (v) => {
-          if (v) this.plugin.settings.labelColors[labelKey(label)] = v;
-          else delete this.plugin.settings.labelColors[labelKey(label)];
-          await this.plugin.saveData(this.plugin.settings);
-          this.plugin.repaintAll();
-        });
+        dd.onChange((v) => this.plugin.setLabelColor(label, v || null));
       });
     }
   }
@@ -201,6 +691,20 @@ module.exports = class KanbanCardActions extends Plugin {
         menu.addItem((item) => item.setSection("action").setTitle("Clear labels")
           .setIcon("lucide-eraser").onClick(() => this.setLabels(file, [])));
       }
+      menu.addItem((item) => item.setSection("action").setTitle("Manage labels…")
+        .setIcon("lucide-palette").onClick(() => new ManageLabelsModal(this, card.board).open()));
+      menu.addItem((item) => item.setSection("action").setTitle("Priority…")
+        .setIcon("lucide-flag").onClick(() => this.choosePriority(file)));
+      menu.addItem((item) => item.setSection("action").setTitle("Set due date…")
+        .setIcon("lucide-calendar-clock").onClick(() => this.chooseDue(file)));
+      menu.addItem((item) => item.setSection("action").setTitle("Set estimate…")
+        .setIcon("lucide-timer").onClick(() => this.chooseEstimate(file)));
+      if (card.status !== ARCHIVE) {
+        menu.addItem((item) => item.setSection("action").setTitle("Move to top")
+          .setIcon("lucide-arrow-up-to-line").onClick(() => this.moveCard(file, "top")));
+        menu.addItem((item) => item.setSection("action").setTitle("Move to bottom")
+          .setIcon("lucide-arrow-down-to-line").onClick(() => this.moveCard(file, "bottom")));
+      }
     }));
 
     const onActiveCard = (fn) => (checking) => {
@@ -217,9 +721,35 @@ module.exports = class KanbanCardActions extends Plugin {
       checkCallback: onActiveCard((f) => this.chooseColumn(f)) });
     this.addCommand({ id: "label-card", name: "Toggle a label on current card…",
       checkCallback: onActiveCard((f) => this.chooseLabel(f)) });
+    for (const [dir, name] of [["up", "up"], ["down", "down"], ["top", "to top"], ["bottom", "to bottom"]]) {
+      this.addCommand({ id: `move-card-${dir}`, name: `Move current card ${name}`,
+        checkCallback: onActiveCard((f) => this.moveCard(f, dir)) });
+    }
+    this.addCommand({ id: "manage-labels", name: "Manage label colors…", callback: () => {
+      new ManageLabelsModal(this, this.cardInfo(this.app.workspace.getActiveFile())?.board ?? null).open();
+    } });
+    this.addCommand({ id: "priority-card", name: "Set priority of current card…",
+      checkCallback: onActiveCard((f) => this.choosePriority(f)) });
+    this.addCommand({ id: "due-card", name: "Set due date of current card…",
+      checkCallback: onActiveCard((f) => this.chooseDue(f)) });
+    this.addCommand({ id: "estimate-card", name: "Set estimate of current card…",
+      checkCallback: onActiveCard((f) => this.chooseEstimate(f)) });
+
+    // file names change: forget the title lookup
+    const forget = () => { this.titleIndex = null; };
+    for (const ev of ["create", "delete", "rename"]) this.registerEvent(this.app.vault.on(ev, forget));
+    // a property the card doesn't show (`done`, say) can still change its chips
+    this.registerEvent(this.app.metadataCache.on("changed", (file) => {
+      if (!this.cardInfo(file)) return;
+      window.clearTimeout(this.repaintTimer);
+      this.repaintTimer = window.setTimeout(() => this.repaintAll(), 300);
+    }));
+    // countdowns age: "5h left" must not stay "5h left"
+    this.registerInterval(window.setInterval(() => this.repaintAll(), 10 * 60 * 1000));
 
     this.installCardButtons();
     this.installNewCardForm();
+    this.installDragOrder();
 
     if (!Platform.isMobile) {
       const fix = (file) => { void this.fixUnsafeName(file); };
@@ -244,10 +774,15 @@ module.exports = class KanbanCardActions extends Plugin {
   }
 
   onunload() {
+    this.unloaded = true; // a paint still awaiting a note must not re-add classes
+    window.clearTimeout(this.repaintTimer);
     this.observer?.disconnect();
+    this.endDragTracking();
     document.querySelectorAll(".kca-card-btn").forEach((el) => el.remove());
     document.querySelectorAll(".kca-labeled").forEach((el) => el.removeClass("kca-labeled"));
     document.querySelectorAll(".kca-chip").forEach((el) => el.removeClass("kca-chip"));
+    document.querySelectorAll(".kca-meta, .kca-labels-menu").forEach((el) => el.remove());
+    document.querySelectorAll(".kca-has-meta").forEach((el) => el.removeClass("kca-has-meta"));
   }
 
   /* ---------- archive / restore button on each Kanban card ----------
@@ -261,7 +796,7 @@ module.exports = class KanbanCardActions extends Plugin {
    * colors the card's labels (see paintLabels). */
   installCardButtons() {
     const ensure = (card) => {
-      this.paintLabels(card);
+      this.paintCard(card);
       const mode = this.inArchiveColumn(card) ? "restore" : "archive";
       if (!card.querySelector(":scope > .kca-label-btn")) card.appendChild(this.makeLabelButton());
       const btn = card.querySelector(":scope > .kca-archive-btn");
@@ -273,19 +808,66 @@ module.exports = class KanbanCardActions extends Plugin {
       if (!(root instanceof HTMLElement)) return;
       if (root.matches(".bases-kanban-card")) ensure(root);
       root.querySelectorAll?.(".bases-kanban-card").forEach(ensure);
+      if (root.matches(".bases-toolbar")) void this.ensureToolbar(root);
+      root.querySelectorAll?.(".bases-toolbar").forEach((t) => void this.ensureToolbar(t));
     };
     this.observer = new MutationObserver((mutations) => {
+      // one redraw is many records; paint each card once
+      const cards = new Set();
       for (const m of mutations) {
         // a card's own children reset, or a value inside it re-rendered
         const card = m.target instanceof HTMLElement ? m.target.closest(".bases-kanban-card") : null;
-        if (card) ensure(card);
-        m.addedNodes.forEach(scan);
+        if (card) cards.add(card);
+        m.addedNodes.forEach((node) => {
+          if (!(node instanceof HTMLElement)) return;
+          if (node.matches(".bases-kanban-card")) cards.add(node);
+          node.querySelectorAll(".bases-kanban-card").forEach((c) => cards.add(c));
+          if (node.matches(".bases-toolbar")) void this.ensureToolbar(node);
+          node.querySelectorAll(".bases-toolbar").forEach((t) => void this.ensureToolbar(t));
+        });
       }
+      cards.forEach(ensure);
     });
+    const recheckToolbars = () => document.querySelectorAll(".bases-toolbar").forEach((t) => void this.ensureToolbar(t));
+    this.registerEvent(this.app.workspace.on("file-open", () => window.setTimeout(recheckToolbars, 50)));
+    this.registerEvent(this.app.workspace.on("layout-change", recheckToolbars));
     this.app.workspace.onLayoutReady(() => {
       this.observer.observe(document.body, { childList: true, subtree: true });
       scan(document.body);
     });
+  }
+
+  /** "Labels" in a card board's toolbar, before Sort: opens Manage labels. Built
+   * like the toolbar's own buttons so it takes their look; only card boards get it.
+   * A tab keeps its toolbar when it opens another base, so the button remembers
+   * which base it was checked for and is checked again when that changes. */
+  async ensureToolbar(toolbar) {
+    const path = this.baseForElement(toolbar)?.path ?? "";
+    const existing = toolbar.querySelector(".kca-labels-menu");
+    if (existing?.dataset.base === path || toolbar.dataset.kcaChecking === path) return;
+    existing?.remove();
+    if (!path) return;
+    toolbar.dataset.kcaChecking = path;
+    try {
+      const board = await this.boardForElement(toolbar);
+      if (!board || this.unloaded || (this.baseForElement(toolbar)?.path ?? "") !== path
+        || toolbar.querySelector(".kca-labels-menu")) return;
+      const item = createDiv("bases-toolbar-item kca-labels-menu");
+      item.dataset.base = path;
+      const btn = item.createDiv({ cls: "text-icon-button tappable", attr: { tabIndex: 0, role: "button", "aria-label": "Manage labels" } });
+      setIcon(btn.createSpan("text-button-icon"), "lucide-tag");
+      btn.createSpan({ cls: "text-button-label", text: "Labels" });
+      const open = async () => new ManageLabelsModal(this, await this.boardForElement(toolbar) ?? board).open();
+      btn.addEventListener("click", () => void open());
+      btn.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void open(); }
+      });
+      const sort = toolbar.querySelector(".bases-toolbar-sort-menu");
+      if (sort) sort.before(item);
+      else toolbar.appendChild(item);
+    } finally {
+      if (toolbar.dataset.kcaChecking === path) delete toolbar.dataset.kcaChecking;
+    }
   }
 
   /* ---------- label colors ----------
@@ -296,10 +878,13 @@ module.exports = class KanbanCardActions extends Plugin {
   paintLabels(card) {
     const line = card.querySelector(`:scope > .bases-kanban-card-property[data-property="note.${LABELS}"] .bases-kanban-card-line`);
     let chips = line ? [...line.querySelectorAll(".value-list-element")] : [];
-    if (!chips.length && line?.textContent.trim()) chips = [line];
+    // a single label typed as plain text renders straight into the line (the meta
+    // strip's text doesn't count)
+    const own = line ? [...line.childNodes].filter((n) => !n.classList?.contains("kca-meta")) : [];
+    if (!chips.length && own.some((n) => n.textContent.trim())) chips = [line];
     const colors = [];
     for (const chip of chips) {
-      const c = this.labelColor(chip.textContent);
+      const c = this.labelColor(chip === line ? own.map((n) => n.textContent).join("") : chip.textContent);
       if (chip.style.getPropertyValue("--kca-c") !== c) chip.style.setProperty("--kca-c", c);
       chip.addClass("kca-chip");
       colors.push(c);
@@ -316,12 +901,70 @@ module.exports = class KanbanCardActions extends Plugin {
     return PALETTE[h % PALETTE.length];
   }
 
+  /** Set a label's color everywhere (null = automatic) and repaint the boards. */
+  async setLabelColor(label, color) {
+    if (color) this.settings.labelColors[labelKey(label)] = color;
+    else delete this.settings.labelColors[labelKey(label)];
+    await this.saveData(this.settings);
+    this.repaintAll();
+  }
+
   labelColor(label) {
     return colorVar(this.settings.labelColors[labelKey(label)] ?? this.autoColor(label));
   }
 
   repaintAll() {
-    document.querySelectorAll(".bases-kanban-card").forEach((card) => this.paintLabels(card));
+    document.querySelectorAll(".bases-kanban-card").forEach((card) => this.paintCard(card));
+  }
+
+  paintCard(card) {
+    if (this.unloaded) return;
+    this.paintLabels(card);
+    void this.paintMeta(card);
+  }
+
+  /** The value line of a property the card shows, or null if the view hides it. */
+  propertyLine(card, name) {
+    return card.querySelector(`:scope > .bases-kanban-card-property[data-property="note.${name}"] .bases-kanban-card-line`);
+  }
+
+  /** Draws the meta strip (priority flag, due countdown, estimate) at the start of
+   * the labels row. It is the plugin's own element inside the Kanban's line: a
+   * redraw that empties the line removes it, and the observer puts it back. It is
+   * only rewritten when its content changes, so its own insertion can't loop. The
+   * values come from the card's note; the card element may be reused for another
+   * note while that loads, so the result is dropped if the title changed. */
+  async paintMeta(card) {
+    const line = this.propertyLine(card, LABELS);
+    if (!line) {
+      card.querySelectorAll(".kca-meta").forEach((el) => el.remove());
+      return;
+    }
+    const title = this.cardTitle(card);
+    const file = await this.fileForCard(card);
+    if (this.unloaded || this.cardTitle(card) !== title || this.propertyLine(card, LABELS) !== line) return;
+    const fm = file ? this.app.metadataCache.getFileCache(file)?.frontmatter : null;
+    const chips = metaChips(fm, new Date());
+    let strip = line.querySelector(":scope > .kca-meta");
+    card.querySelectorAll(".kca-meta").forEach((el) => { if (el !== strip) el.remove(); });
+    if (!chips.length) {
+      strip?.remove();
+      line.removeClass("kca-has-meta");
+      return;
+    }
+    const sig = JSON.stringify(chips);
+    if (strip && strip.dataset.sig === sig && line.firstChild === strip) return;
+    if (strip) strip.empty();
+    else strip = createSpan("kca-meta");
+    strip.dataset.sig = sig;
+    for (const c of chips) {
+      const el = strip.createSpan({ cls: `kca-meta-chip kca-meta-${c.kind}`, text: c.text });
+      el.setAttribute("aria-label", c.title);
+      el.setAttribute("data-tooltip-position", "top");
+      if (c.color) el.style.setProperty("--kca-c", colorVar(c.color));
+    }
+    if (line.firstChild !== strip) line.prepend(strip);
+    line.addClass("kca-has-meta");
   }
 
   /** Every label used on cards, optionally only one board's, sorted. */
@@ -388,26 +1031,54 @@ module.exports = class KanbanCardActions extends Plugin {
     return btn;
   }
 
-  async fileForCard(card) {
+  /** What identifies a card element's note: a link path if the title is a link,
+   * and the title text. */
+  cardKey(card) {
     const titleEl = card?.querySelector(".bases-kanban-card-property.mod-title");
     if (!titleEl) return null;
-    // a rendered link carries the path itself
-    const href = titleEl.querySelector("[data-href]")?.getAttribute("data-href");
-    if (href) {
-      const linked = this.app.metadataCache.getFirstLinkpathDest(href, "");
-      if (linked && this.cardInfo(linked)) return linked;
-    }
-    // otherwise the title LINE only — the property box also holds a hidden label
-    // ("file name"), so its full textContent never equals the note name
+    const href = titleEl.querySelector("[data-href]")?.getAttribute("data-href") ?? null;
+    // the title LINE only — the property box also holds a hidden label ("file
+    // name"), so its full textContent never equals the note name
     const title = (titleEl.querySelector(".bases-kanban-card-line") ?? titleEl).textContent
       .trim().replace(/\.md$/i, "");
-    if (!title) return null;
+    return href || title ? { href, title } : null;
+  }
+
+  cardTitle(card) {
+    return this.cardKey(card)?.title ?? null;
+  }
+
+  /** Card notes by normalized file name, rebuilt after any create/delete/rename. */
+  cardsNamed(title) {
     const norm = (s) => s.normalize("NFC").replace(/\s+/g, " ").trim().toLowerCase();
-    const want = norm(title);
-    const matches = this.app.vault.getMarkdownFiles().filter((f) => norm(f.basename) === want && this.cardInfo(f));
+    if (!this.titleIndex) {
+      this.titleIndex = new Map();
+      for (const f of this.app.vault.getMarkdownFiles()) {
+        const k = norm(f.basename);
+        if (!this.titleIndex.has(k)) this.titleIndex.set(k, []);
+        this.titleIndex.get(k).push(f);
+      }
+    }
+    return (this.titleIndex.get(norm(title)) ?? []).filter((f) => this.cardInfo(f));
+  }
+
+  /** The note for a card key. `board` picks between same-named cards; a string,
+   * or a function that finds it only when needed. */
+  async resolveCard(key, board) {
+    if (!key) return null;
+    if (key.href) {
+      const linked = this.app.metadataCache.getFirstLinkpathDest(key.href, "");
+      if (linked && this.cardInfo(linked)) return linked;
+    }
+    if (!key.title) return null;
+    const matches = this.cardsNamed(key.title);
     if (matches.length <= 1) return matches[0] ?? null;
-    const board = await this.boardForElement(card);
-    return matches.find((f) => this.cardInfo(f).board === board) ?? null;
+    const b = typeof board === "function" ? await board() : board;
+    return matches.find((f) => this.cardInfo(f).board === b) ?? null;
+  }
+
+  fileForCard(card) {
+    return this.resolveCard(this.cardKey(card), () => this.boardForElement(card));
   }
 
   /* ---------- "+ New" form (why: see the top of this file) ----------
@@ -435,8 +1106,8 @@ module.exports = class KanbanCardActions extends Plugin {
       this.passClick = false;
       return;
     }
-    new NewCardModal(this.app, target.status, this.draft,
-      (title, notes) => this.createCard(target, title, notes),
+    new NewCardModal(this, target, this.draft,
+      (title, notes, fields) => this.createCard(target, title, notes, fields),
       (draft) => { this.draft = draft; }).open();
   }
 
@@ -468,15 +1139,20 @@ module.exports = class KanbanCardActions extends Plugin {
   }
 
   /** One write: the note appears finished, with no position, so it sorts to the bottom. */
-  async createCard({ board, folder, status }, title, notes) {
+  async createCard({ board, folder, status }, title, notes, fields) {
     const { name, body } = cardParts(title, notes);
-    // compare ignoring case: the Mac and iPhone file systems do
+    const fm = newCardYaml(board, status, fields);
+    if (fm.error) {
+      new Notice(`Couldn't read the ${fm.error}; the card wasn't added.`);
+      return false;
+    }
+    // compare ignoring case: the macOS and iOS file systems do
     const taken = new Set(folder.children.map((f) => f.name.normalize("NFC").toLowerCase()));
     let fileName = `${name}.md`;
     for (let n = 2; taken.has(fileName.normalize("NFC").toLowerCase()); n++) fileName = `${name} (${n}).md`;
     try {
       await this.app.vault.create(`${folder.path}/${fileName}`,
-        `---\nboard: ${yamlValue(board)}\nstatus: ${yamlValue(status)}\n---\n${body}`);
+        `---\n${fm.yaml}\n---\n${body}`);
     } catch (e) {
       console.error("Kanban Card Actions: create failed", fileName, e);
       new Notice(`Couldn't create the card: ${e.message}`);
@@ -587,4 +1263,263 @@ module.exports = class KanbanCardActions extends Plugin {
       return this.setColumn(file, column, (fm) => { delete fm.archived_from; });
     }).open();
   }
+
+  /* ---------- order within a column ---------- */
+  cardEntry(file) {
+    const fm = this.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
+    return { id: file.path, board: fm.board, status: statusText(fm.status), position: fm.position, ctime: file.stat.ctime };
+  }
+
+  columnEntries(board, status) {
+    const cards = this.app.vault.getMarkdownFiles().filter((f) => this.cardInfo(f)).map((f) => this.cardEntry(f));
+    return columnCards(cards, board, statusText(status));
+  }
+
+  /** Moves run one at a time, each reading positions only after the one before has
+   * reached the metadata cache: two quick presses of "Move up" go up twice. */
+  queueMove(act) {
+    this.moves = (this.moves ?? Promise.resolve()).then(act).catch((e) => {
+      console.error("Kanban Card Actions: move failed", e);
+      new Notice(`Couldn't move the card: ${e.message}`);
+    });
+    return this.moves;
+  }
+
+  async writePositions(writes) {
+    for (const w of writes) {
+      const f = this.app.vault.getFileByPath(w.id);
+      if (!f) continue;
+      const landed = this.waitForCache(f, (fm) => fm?.position === w.position, 1500);
+      await this.app.fileManager.processFrontMatter(f, (fm) => { fm.position = w.position; });
+      await landed;
+    }
+  }
+
+  moveCard(file, dir) {
+    return this.queueMove(async () => {
+      const card = this.cardInfo(file);
+      if (!card) return;
+      const column = this.columnEntries(card.board, card.status);
+      const afterId = moveTarget(sortColumn(column), file.path, dir);
+      if (afterId === undefined) {
+        new Notice(`${file.basename} is already at the ${dir === "up" || dir === "top" ? "top" : "bottom"}.`);
+        return;
+      }
+      await this.writePositions(planMove(column, file.path, afterId));
+    });
+  }
+
+  /* ---------- drag to reorder ----------
+   * The Kanban's own drag only changes `status`. Its drop placeholder is no guide to
+   * where the pointer is: it marks where the board's sort will put the card, and
+   * isn't drawn at all within the card's own column. So the plugin follows the
+   * pointer itself: while a card is dragged it finds the column under the pointer
+   * and the cards just above and below it, and draws a thin line there. On drop,
+   * the Kanban writes the new status if the column changed; once that lands, the
+   * dragged card's `position` is set so it stays where it was dropped.
+   * A drag starts with an HTML `dragstart` (desktop), or when the Kanban marks a
+   * card `is-being-dragged` (other drag paths, such as touch); it ends with `drop`,
+   * `pointerup` or `touchend`, whichever comes first, or with `dragend` over the
+   * card's own column (no `drop` fires there). Checked live in Obsidian 1.15.1. */
+  installDragOrder() {
+    const start = (card) => {
+      this.drag = {
+        card, key: this.cardKey(card), file: this.fileForCard(card), slot: null, point: null,
+        home: card.closest(".bases-kanban-column"),
+      };
+    };
+    const pointOf = (e) => {
+      const t = e.changedTouches?.[0] ?? e.touches?.[0] ?? e;
+      return typeof t.clientX === "number" && (t.clientX || t.clientY) ? { x: t.clientX, y: t.clientY } : null;
+    };
+    const track = (e) => {
+      if (!this.drag) {
+        if (e.type === "pointermove" && !e.buttons) return; // just hovering
+        const card = document.querySelector(".bases-kanban-card.is-being-dragged");
+        if (!card) return;
+        start(card);
+      }
+      const point = pointOf(e);
+      if (!point) return;
+      this.drag.point = point;
+      // at most once a frame: it measures every card in the column
+      if (this.slotFrame) return;
+      this.slotFrame = window.requestAnimationFrame(() => {
+        this.slotFrame = null;
+        if (!this.drag?.point) return;
+        this.slotAtPoint(this.drag, this.drag.point);
+        this.showDropLine(this.drag.slot);
+      });
+    };
+    const end = (e) => {
+      if (!this.drag) return;
+      const drag = this.drag;
+      this.endDragTracking();
+      const point = pointOf(e) ?? drag.point;
+      if (!point || !this.slotAtPoint(drag, point)) return; // released outside a column
+      if (drag.slot) void this.queueMove(() => this.finishDrop(drag));
+    };
+    this.registerDomEvent(document, "dragstart", (e) => {
+      const card = e.target?.closest?.(".bases-kanban-card");
+      if (card && !e.target.closest(".kca-card-btn")) start(card);
+      else this.endDragTracking();
+    }, { capture: true });
+    for (const ev of ["dragover", "pointermove", "touchmove"]) {
+      this.registerDomEvent(document, ev, track, { capture: true, passive: true });
+    }
+    for (const ev of ["drop", "pointerup", "touchend"]) {
+      this.registerDomEvent(document, ev, end, { capture: true });
+    }
+    // Within the card's own column the Kanban doesn't accept the drop, so the
+    // browser sends no `drop`, only `dragend`: release over the card's own column
+    // counts as a drop there. Anywhere else, a drag without a drop was cancelled.
+    // (Escape during a drag also ends with `dragend`; the page can't tell the two
+    // apart, so Escape over the card's own column reorders too.)
+    this.registerDomEvent(document, "dragend", (e) => {
+      const drag = this.drag;
+      if (!drag) return;
+      const point = pointOf(e) ?? drag.point;
+      if (point && this.slotAtPoint(drag, point) && drag.slot?.column === drag.home) end(e);
+      else this.endDragTracking();
+    }, { capture: true });
+    const cancel = () => this.endDragTracking();
+    this.registerDomEvent(document, "touchcancel", cancel, { capture: true });
+    this.registerDomEvent(document, "keydown", (e) => { if (e.key === "Escape") cancel(); }, { capture: true });
+    this.registerDomEvent(window, "blur", cancel);
+  }
+
+  endDragTracking() {
+    this.drag = null;
+    if (this.slotFrame) window.cancelAnimationFrame(this.slotFrame);
+    this.slotFrame = null;
+    this.showDropLine(null);
+  }
+
+  /** Records on `drag` the column under `point` and the cards just above and below
+   * it. Returns false, leaving `drag.slot` alone, when no column is there. */
+  slotAtPoint(drag, { x, y }) {
+    const column = document.elementsFromPoint(x, y)
+      .map((el) => el.closest?.(".bases-kanban-column")).find(Boolean);
+    if (!drag || !column) return false;
+    // A column for cards with no status has no value to write: not a drop target.
+    const status = column.querySelector(".bases-kanban-column-header .bases-group-value")?.textContent?.trim();
+    if (!status) {
+      drag.slot = null;
+      return true;
+    }
+    const same = (a, b) => !!a && !!b && (a.href ? a.href === b.href : a.title === b.title);
+    // screen boxes, not DOM order: the Kanban reuses card elements as it scrolls
+    const boxes = [];
+    for (const el of column.querySelectorAll(".bases-kanban-card")) {
+      if (el === drag.card || el.classList.contains("is-being-dragged")) continue;
+      const key = this.cardKey(el);
+      if (!key || same(key, drag.key)) continue;
+      const r = el.getBoundingClientRect();
+      boxes.push({ key, top: r.top, bottom: r.bottom });
+    }
+    const { above, below } = slotAt(boxes, y);
+    drag.slot = { status, above: above?.key ?? null, below: below?.key ?? null, column, aboveBox: above, belowBox: below };
+    return true;
+  }
+
+  /** A thin line across the column where the card will land; null hides it. It
+   * lives on <body>, not in the Kanban, so a redraw can't remove it. */
+  showDropLine(slot) {
+    if (!slot) {
+      this.dropLine?.remove();
+      this.dropLine = null;
+      document.body.removeClass("kca-dragging");
+      return;
+    }
+    const inner = slot.column.querySelector(".bases-kanban-column-content") ?? slot.column;
+    const box = inner.getBoundingClientRect();
+    const { aboveBox: a, belowBox: b } = slot;
+    let y = a && b ? (a.bottom + b.top) / 2 : a ? a.bottom + 4 : b ? b.top - 4 : box.top + 8;
+    y = Math.min(Math.max(y, box.top + 2), box.bottom - 2);
+    this.dropLine ??= document.body.createDiv("kca-drop-line");
+    this.dropLine.setCssStyles({ top: `${Math.round(y) - 1}px`, left: `${Math.round(box.left + 8)}px`, width: `${Math.round(box.width - 16)}px` });
+    document.body.addClass("kca-dragging");
+  }
+
+  async finishDrop(drag) {
+    const file = await drag.file;
+    const card = file ? this.cardInfo(file) : null;
+    if (!card) return;
+    const { status, above, below } = drag.slot;
+    const isThere = (fm) => statusText(fm?.status) === status;
+    if (statusText(card.status) !== status && !(await this.waitForCache(file, isThere, 2000))) return;
+    const column = this.columnEntries(card.board, status);
+    const [aboveFile, belowFile] = await Promise.all([above, below].map((k) => this.resolveCard(k, card.board)));
+    const afterId = dropAfter(sortColumn(column).map((c) => c.id), file.path, aboveFile?.path ?? null, belowFile?.path ?? null);
+    if (afterId === undefined) return;
+    await this.writePositions(planMove(column, file.path, afterId));
+  }
+
+  /** Resolves true once the file's cached frontmatter passes `test`, or with the
+   * result of one last check after `timeout` ms. */
+  waitForCache(file, test, timeout) {
+    const now = () => test(this.app.metadataCache.getFileCache(file)?.frontmatter);
+    return new Promise((resolve) => {
+      let ref = null;
+      const finish = (ok) => {
+        this.app.metadataCache.offref(ref);
+        window.clearTimeout(timer);
+        resolve(ok);
+      };
+      ref = this.app.metadataCache.on("changed", (f) => { if (f === file && now()) finish(true); });
+      const timer = window.setTimeout(() => finish(now()), timeout);
+    });
+  }
+
+  /* ---------- priority, due date, estimate ---------- */
+  frontmatter(file) {
+    return this.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
+  }
+
+  choosePriority(file) {
+    new PriorityModal(this.app, this.frontmatter(file)[PRIORITY], async (level) => {
+      await this.app.fileManager.processFrontMatter(file, (fm) => applyPriority(fm, level));
+      new Notice(`${file.basename}: ${level ? `${level} priority` : "no priority"}`);
+    }).open();
+  }
+
+  chooseDue(file) {
+    new DueModal(this.app, this.frontmatter(file)[DUE], async (value) => {
+      if (!value) {
+        new Notice("Pick a date, or use Clear.");
+        return false;
+      }
+      await this.app.fileManager.processFrontMatter(file, (fm) => applyDue(fm, value));
+      new Notice(`${file.basename}: due ${value.replace("T", " ")}`);
+      return true;
+    }, async () => {
+      await this.app.fileManager.processFrontMatter(file, (fm) => applyDue(fm, null));
+      new Notice(`${file.basename}: no due date`);
+    }).open();
+  }
+
+  chooseEstimate(file) {
+    new EstimateModal(this.app, this.frontmatter(file)[ESTIMATE], async (text) => {
+      const minutes = parseEstimate(text);
+      if (!minutes) {
+        new Notice(`Couldn't read "${text.trim()}". Try 30m, 2h, 1h30m or 1d.`);
+        return false;
+      }
+      await this.app.fileManager.processFrontMatter(file, (fm) => applyEstimate(fm, minutes));
+      new Notice(`${file.basename}: about ${formatEstimate(minutes)}`);
+      return true;
+    }, async () => {
+      await this.app.fileManager.processFrontMatter(file, (fm) => applyEstimate(fm, null));
+      new Notice(`${file.basename}: no estimate`);
+    }).open();
+  }
+};
+
+// Pure logic, exposed for the tests in tests/.
+module.exports.helpers = {
+  sortColumn, columnCards, moveTarget, slotAt, dropAfter, planMove,
+  priorityColor, applyPriority,
+  parseDue, countdown, dueValue, applyDue,
+  parseEstimate, formatEstimate, applyEstimate, metaChips,
+  newCardYaml, swatchChoice,
 };
