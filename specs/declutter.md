@@ -1,6 +1,6 @@
 # Spec: declutter card notes
 
-- **Status:** Draft
+- **Status:** Agreed
 - **Date:** 2026-12-05
 
 ## Why
@@ -12,8 +12,8 @@ Kanban plugin kept a whole board in one file, so it never had this problem.
 
 ## What
 
-Three settings. The Archive folder is **on by default**; hiding folders and
-deleting are **off by default**. Updating the plugin never moves existing cards or
+Two settings. The Archive folder is **on by default**; deleting is **off by
+default**. Updating the plugin never moves existing cards or
 deletes anything on its own: only cards archived after the update move.
 
 ### 1. Archive folder
@@ -36,22 +36,13 @@ people updating, since it only acts on cards they archive from then on).
   confirm. A matching command moves them all back out.
 - A card archived by a board drag (into the Archive column) is moved too.
 
-### 2. Hide card folders from the rest of the vault
+### 2. Hide card folders from the rest of the vault: dropped
 
-Setting: **"Hide card folders from search and the graph"**.
-
-- New setting; the plugin doesn't touch Excluded files today.
-- Off by default, so archived cards stay searchable unless the user hides them.
-- Turning it on adds the folder of each board's cards (the base's new-card
-  folder) to Obsidian's **Settings → Files and links → Excluded files**, and
-  turning it off removes exactly the entries the plugin added. Entries the user
-  added by hand are never touched.
-- Obsidian then leaves those notes out of search, the graph and unlinked
-  mentions, and shows them less in the quick switcher and link suggestions.
-- A note in the setting says the user can instead exclude only the `Archive`
-  folders by hand.
-- **Must be checked before building:** that a base still lists notes in excluded
-  folders. If it doesn't, this setting is dropped and the README explains why.
+Tested 2026-12-05 on Obsidian 1.15.1: adding a board's card folder to **Files and
+links → Excluded files** made its base show **0 results**. Bases leave out excluded
+notes, so excluding card folders would empty the boards. No setting; the README
+says so, and suggests excluding only the `Archive` folders (see 1) if people want
+archived cards out of search, at the cost of the base's Archive view going empty.
 
 ### 3. Delete long-archived cards
 
@@ -98,13 +89,11 @@ Each unchecked box becomes a failing test in `tests/` before implementation star
 - [ ] Name collisions in either direction use `Name (2).md`, `Name (3).md`, … (case and Unicode form ignored, as for new cards).
 - [ ] The Archive-folder setting defaults to on, including when loading saved settings that predate it; with it off, archive and restore leave the file where it is.
 - [ ] The bulk command lists only archived cards outside an `Archive` folder; the reverse command only cards inside one that are still archived.
-- [ ] Excluded-files edit: adding the board folders keeps existing user entries, doesn't duplicate, and removing takes out only the plugin's own entries.
 - [ ] `archived_on` is written on archive (local date), removed on restore and on any move out of Archive.
 - [ ] Expiry: a card is due for deletion only with a `board`, status Archive, `archived_on` more than N days ago; the setting defaults to off; a missing or unreadable `archived_on` is stamped today and not deleted; blank or under-7 days means off.
 - [ ] The security test allows trash/delete only inside the expiry function and still fails on a planted delete anywhere else.
 - [ ] (manual) On a real vault: archive and restore move the file and the board doesn't change; links to the card still work; the bulk command moves and confirms first.
 - [ ] (manual) With a short test limit, an expired card goes to the trash and can be restored from it.
-- [ ] (manual) Bases still show cards in an excluded folder (the check for setting 2).
 
 ## Test mapping
 
@@ -112,10 +101,9 @@ Each unchecked box becomes a failing test in `tests/` before implementation star
 |---|---|
 | archive path, collisions, setting off | `tests/declutter.test.js` |
 | bulk lists | `tests/declutter.test.js` |
-| excluded files edit | `tests/declutter.test.js` |
 | archived_on, expiry | `tests/declutter.test.js` |
 | security allowance | `tests/security.test.js` |
 
 ## Open questions
 
-- Does a base list notes in excluded folders? (Check before building setting 2.)
+- None.
