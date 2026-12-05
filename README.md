@@ -2,6 +2,8 @@
 
 An Obsidian plugin that adds Trello-style card actions to the **Bases Kanban** view.
 
+The goal is to bring Obsidian's built-in Kanban up to what modern board apps offer (archiving, drag to reorder, colored labels, priorities, due dates, estimates and dependencies) while every card stays a plain note in your vault.
+
 ![Demo: card chips, dependencies, one-tap archive, drag to reorder, the new-card form and label colors](docs/demo.gif)
 
 ## Requirements
@@ -91,6 +93,16 @@ Archive, Restore, Move to column…, Toggle a label…, Set priority…, Set due
 - **Phone drag hold**: how long to hold a card on a phone or tablet before it drags (default 200 ms).
 - **Columns that count as finished**: a blocker in one of these columns no longer counts (default `Done`; Archive always counts).
 - **Label colors**: the same choice as the Manage labels window.
+
+## Privacy
+
+The plugin works only inside your vault and makes no network requests. To find cards, labels and blockers it reads the frontmatter of your notes through Obsidian's metadata cache, which is why it lists every note's path. It only changes card notes (notes with a `board` property): it edits their frontmatter, creates a note when you add a card, and on desktop renames a card whose file name iOS or Windows can't open.
+
+Release files are built by GitHub Actions with a signed provenance attestation, so you can check they came from this repo:
+
+```sh
+gh attestation verify main.js --repo altoncheng/kanban-card-actions
+```
 
 ## Install
 
