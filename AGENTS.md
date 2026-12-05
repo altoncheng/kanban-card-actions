@@ -26,3 +26,4 @@ Canonical rules for every AI agent working in this repo. `CLAUDE.md` and `GEMINI
 ## Hard rules
 
 - Never weaken or delete a failing test to make it pass — fix the code or flag the spec conflict to the human.
+- Never loosen `tests/security.test.js` or break a promise in `SECURITY.md` without the human agreeing in the PR first.

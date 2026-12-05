@@ -104,6 +104,8 @@ Release files are built by GitHub Actions with a signed provenance attestation, 
 gh attestation verify main.js --repo altoncheng/kanban-card-actions
 ```
 
+See [SECURITY.md](SECURITY.md) for what the plugin promises never to do, how CI checks it, and how to report a problem.
+
 ## Install
 
 In Obsidian: Settings → Community plugins → Browse, search for **Kanban Card Actions**, then Install and Enable.
