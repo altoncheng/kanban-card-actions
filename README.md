@@ -42,6 +42,7 @@ views:
   - priority is a red, orange or blue flag (High, Medium, Low);
   - due date is a countdown (`3d`, `today`, `5h`, `2d late`) colored by urgency; hover for the full date;
   - estimate is how long a card should take (`30m`, `2h`, `1h30m`, `1d` = 8h), with a clock.
+- **Dependencies**: "Blocked by…" in the card menu picks the cards (on any board) this one waits on, saved as links in `blocked_by`. A small link icon shows while any of them is unfinished; hover for their names, click to list and open them. Nothing is enforced. A blocker counts as finished in Archive or in the columns named in settings (default `Done`).
 - **"+ New" form**: title, notes, and optional priority, due date, estimate and labels. It writes the finished card in one go, so sync services don't split it into duplicate notes.
 - **File name fixes**: on desktop, cards named with characters iOS or Windows can't use are renamed to lookalikes.
 

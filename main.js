@@ -28,7 +28,7 @@
  * Any other base still gets Obsidian's own popover.
  */
 "use strict";
-const { Plugin, Modal, PluginSettingTab, Setting, FuzzySuggestModal, SuggestModal, Notice, TFile, Platform, parseYaml, setIcon } = require("obsidian");
+const { Plugin, Modal, Menu, PluginSettingTab, Setting, FuzzySuggestModal, SuggestModal, Notice, TFile, Platform, parseYaml, setIcon } = require("obsidian");
 
 const ARCHIVE = "Archive";
 const LABELS = "labels";
@@ -305,6 +305,48 @@ function metaChips(fm, now) {
   return chips;
 }
 
+/* ---------- dependencies ---------- */
+
+const BLOCKED_BY = "blocked_by";
+
+/** Link targets in a `blocked_by` value: "[[Path|alias]]", "[[Note#part]]" and
+ * bare names all give the note path; blanks are dropped. */
+function blockerLinks(value) {
+  const list = Array.isArray(value) ? value.filter((v) => v != null) : value;
+  return toLabels(list).map((v) => v.replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0].split("#")[0].trim())
+    .filter(Boolean);
+}
+
+/** `blocked_by` with `target` added, or removed if it is there (case ignored);
+ * null when nothing is left, so the property can be dropped. */
+function toggleBlocker(value, target) {
+  const links = blockerLinks(value);
+  const has = links.some((l) => labelKey(l) === labelKey(target));
+  const next = has ? links.filter((l) => labelKey(l) !== labelKey(target)) : [...links, target];
+  return next.length ? next.map((l) => `[[${l}]]`) : null;
+}
+
+/** The "Columns that count as finished" setting as a list. */
+function finishedColumns(text) {
+  return String(text ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+}
+
+/** A blocker is finished in Archive or in one of the finished columns. */
+function isFinished(status, finished) {
+  if (typeof status !== "string") return false;
+  const key = labelKey(status);
+  return key === labelKey(ARCHIVE) || finished.some((c) => labelKey(c) === key);
+}
+
+/** Icon-only meta chip for the blockers that aren't finished, or null.
+ * `blockers`: [{ name, status, missing }]. */
+function blockerChip(blockers, finished) {
+  const open = blockers.filter((b) => b.missing || !isFinished(b.status, finished));
+  if (!open.length) return null;
+  const names = open.map((b) => (b.missing ? `${b.name} (missing)` : b.name));
+  return { kind: "blocked", text: "", color: null, title: `Waiting on: ${names.join(", ")}` };
+}
+
 /* ---------- new card fields ---------- */
 
 /** Labels as typed: trimmed, blanks dropped, each name once (ignoring case). */
@@ -570,6 +612,27 @@ class LabelModal extends SuggestModal {
   onChooseSuggestion(item) { this.onChoose(item.add ?? item); }
 }
 
+/** Toggle blockers: every card note but this one, same board first. */
+class BlockerModal extends SuggestModal {
+  constructor(app, cards, current, onChoose) {
+    super(app);
+    this.cards = cards; // [{ file, board, same }]
+    this.current = new Set(current.map(labelKey));
+    this.onChoose = onChoose;
+    this.setPlaceholder("Toggle a card this one waits on…");
+  }
+  getSuggestions(query) {
+    const q = labelKey(query);
+    return this.cards.filter((c) => labelKey(c.file.basename).includes(q));
+  }
+  renderSuggestion(c, el) {
+    const on = this.current.has(labelKey(c.file.basename)) || this.current.has(labelKey(c.file.path.replace(/\.md$/i, "")));
+    el.createDiv({ text: `${on ? "✓ " : "   "}${c.file.basename}` });
+    if (!c.same) el.createEl("small", { text: c.board, cls: "kca-blocker-board" });
+  }
+  onChooseSuggestion(c) { this.onChoose(c.file); }
+}
+
 class PriorityModal extends SuggestModal {
   constructor(app, current, onChoose) {
     super(app);
@@ -683,6 +746,16 @@ class LabelSettings extends PluginSettingTab {
           await this.plugin.saveData(this.plugin.settings);
         });
       });
+    new Setting(containerEl).setName("Columns that count as finished")
+      .setDesc("A card's blocker stops counting once it is in one of these columns (comma-separated). Archive always counts.")
+      .addText((t) => {
+        t.setPlaceholder("Done").setValue(this.plugin.settings.finishedColumns);
+        t.onChange(async (v) => {
+          this.plugin.settings.finishedColumns = v;
+          await this.plugin.saveData(this.plugin.settings);
+          this.plugin.repaintAll();
+        });
+      });
     containerEl.createEl("h3", { text: "Label colors" });
     containerEl.createEl("p", { text: "Colors for card labels. \"Auto\" picks a stable color from the label's name." });
     const labels = this.plugin.allLabels();
@@ -700,7 +773,7 @@ class LabelSettings extends PluginSettingTab {
 
 module.exports = class KanbanCardActions extends Plugin {
   async onload() {
-    this.settings = Object.assign({ labelColors: {}, touchHoldMs: DEFAULT_HOLD }, await this.loadData());
+    this.settings = Object.assign({ labelColors: {}, touchHoldMs: DEFAULT_HOLD, finishedColumns: "Done" }, await this.loadData());
     this.addSettingTab(new LabelSettings(this.app, this));
 
     this.registerEvent(this.app.workspace.on("file-menu", (menu, file) => {
@@ -729,6 +802,12 @@ module.exports = class KanbanCardActions extends Plugin {
         .setIcon("lucide-calendar-clock").onClick(() => this.chooseDue(file)));
       menu.addItem((item) => item.setSection("action").setTitle("Set estimate…")
         .setIcon("lucide-timer").onClick(() => this.chooseEstimate(file)));
+      menu.addItem((item) => item.setSection("action").setTitle("Blocked by…")
+        .setIcon("lucide-link").onClick(() => this.chooseBlocker(file)));
+      if (blockerLinks(this.app.metadataCache.getFileCache(file)?.frontmatter?.[BLOCKED_BY]).length) {
+        menu.addItem((item) => item.setSection("action").setTitle("Clear blockers")
+          .setIcon("lucide-unlink").onClick(() => this.setBlockers(file, null)));
+      }
       if (card.status !== ARCHIVE) {
         menu.addItem((item) => item.setSection("action").setTitle("Move to top")
           .setIcon("lucide-arrow-up-to-line").onClick(() => this.moveCard(file, "top")));
@@ -764,10 +843,17 @@ module.exports = class KanbanCardActions extends Plugin {
       checkCallback: onActiveCard((f) => this.chooseDue(f)) });
     this.addCommand({ id: "estimate-card", name: "Set estimate of current card…",
       checkCallback: onActiveCard((f) => this.chooseEstimate(f)) });
+    this.addCommand({ id: "blockers-card", name: "Set blockers for current card…",
+      checkCallback: onActiveCard((f) => this.chooseBlocker(f)) });
 
     // file names change: forget the title lookup
     const forget = () => { this.titleIndex = null; };
     for (const ev of ["create", "delete", "rename"]) this.registerEvent(this.app.vault.on(ev, forget));
+    // a deleted blocker shows as "(missing)" on the cards waiting on it
+    this.registerEvent(this.app.vault.on("delete", () => {
+      window.clearTimeout(this.repaintTimer);
+      this.repaintTimer = window.setTimeout(() => this.repaintAll(), 300);
+    }));
     // a property the card doesn't show (`done`, say) can still change its chips
     this.registerEvent(this.app.metadataCache.on("changed", (file) => {
       if (!this.cardInfo(file)) return;
@@ -976,6 +1062,8 @@ module.exports = class KanbanCardActions extends Plugin {
     if (this.unloaded || this.cardTitle(card) !== title || this.propertyLine(card, LABELS) !== line) return;
     const fm = file ? this.app.metadataCache.getFileCache(file)?.frontmatter : null;
     const chips = metaChips(fm, new Date());
+    const blocked = file ? blockerChip(this.blockersOf(file), finishedColumns(this.settings.finishedColumns)) : null;
+    if (blocked) chips.push(blocked);
     let strip = line.querySelector(":scope > .kca-meta");
     card.querySelectorAll(".kca-meta").forEach((el) => { if (el !== strip) el.remove(); });
     if (!chips.length) {
@@ -993,9 +1081,89 @@ module.exports = class KanbanCardActions extends Plugin {
       el.setAttribute("aria-label", c.title);
       el.setAttribute("data-tooltip-position", "top");
       if (c.color) el.style.setProperty("--kca-c", colorVar(c.color));
+      if (c.kind === "blocked") this.wireBlockerChip(el, card);
     }
     if (line.firstChild !== strip) line.prepend(strip);
     line.addClass("kca-has-meta");
+  }
+
+  /** The notes a card waits on: [{ name, link, file, status, missing }]. */
+  blockersOf(file) {
+    const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
+    return blockerLinks(fm?.[BLOCKED_BY]).map((link) => {
+      const dest = this.app.metadataCache.getFirstLinkpathDest(link, file.path);
+      if (!dest) return { name: link.split("/").pop(), link, file: null, status: null, missing: true };
+      const status = this.app.metadataCache.getFileCache(dest)?.frontmatter?.status;
+      return { name: dest.basename, link, file: dest, status: typeof status === "string" ? status : null, missing: false };
+    });
+  }
+
+  chooseBlocker(file) {
+    const card = this.cardInfo(file);
+    const finished = finishedColumns(this.settings.finishedColumns);
+    const cards = [];
+    for (const f of this.app.vault.getMarkdownFiles()) {
+      if (f === file) continue;
+      const info = this.cardInfo(f);
+      if (info) cards.push({ file: f, board: String(info.board), same: info.board === card.board, done: isFinished(info.status, finished) });
+    }
+    // this board first, then finished (archived) cards last within each board
+    cards.sort((a, b) => (b.same - a.same) || a.board.localeCompare(b.board) || (a.done - b.done)
+      || a.file.basename.localeCompare(b.file.basename));
+    const fm = () => this.app.metadataCache.getFileCache(file)?.frontmatter?.[BLOCKED_BY];
+    new BlockerModal(this.app, cards, blockerLinks(fm()), (target) => {
+      const link = this.app.metadataCache.fileToLinktext(target, file.path, true);
+      const current = blockerLinks(fm());
+      // match an existing entry however it was written (name or path)
+      const existing = current.find((l) => this.app.metadataCache.getFirstLinkpathDest(l, file.path) === target);
+      return this.setBlockers(file, toggleBlocker(fm(), existing ?? link), target.basename, !existing);
+    }).open();
+  }
+
+  async setBlockers(file, value, name, added) {
+    await this.app.fileManager.processFrontMatter(file, (fm) => {
+      if (value) fm[BLOCKED_BY] = value;
+      else delete fm[BLOCKED_BY];
+    });
+    new Notice(name ? `${file.basename}: ${added ? "waits on" : "no longer waits on"} ${name}` : `${file.basename}: no blockers`);
+  }
+
+  /** The blocker chip lists its blockers on click (open one) and, on a computer,
+   * outlines the blocker cards on screen while hovered. */
+  wireBlockerChip(el, card) {
+    for (const ev of ["pointerdown", "mousedown", "touchstart", "dragstart"]) {
+      el.addEventListener(ev, (e) => e.stopPropagation());
+    }
+    el.addEventListener("click", async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const file = await this.fileForCard(card);
+      if (!file) return;
+      const menu = new Menu();
+      for (const b of this.blockersOf(file)) {
+        const state = b.missing ? "missing" : b.status ?? "no column";
+        menu.addItem((item) => {
+          item.setTitle(`${b.name} · ${state}`)
+            .setIcon(b.missing ? "lucide-circle-slash" : isFinished(b.status, finishedColumns(this.settings.finishedColumns)) ? "lucide-check" : "lucide-circle");
+          if (b.file) item.onClick(() => this.app.workspace.getLeaf(false).openFile(b.file));
+          else item.setDisabled(true);
+        });
+      }
+      menu.showAtMouseEvent(e);
+    });
+    if (Platform.isMobile) return;
+    el.addEventListener("mouseenter", async () => {
+      const file = await this.fileForCard(card);
+      if (!file) return;
+      const names = new Set(this.blockersOf(file).filter((b) => b.file).map((b) => labelKey(b.file.basename)));
+      document.querySelectorAll(".bases-kanban-card").forEach((c) => {
+        const t = this.cardTitle(c);
+        if (t && names.has(labelKey(t))) c.addClass("kca-blocker-hl");
+      });
+    });
+    el.addEventListener("mouseleave", () => {
+      document.querySelectorAll(".kca-blocker-hl").forEach((c) => c.removeClass("kca-blocker-hl"));
+    });
   }
 
   /** Every label used on cards, optionally only one board's, sorted. */
@@ -1661,4 +1829,5 @@ module.exports.helpers = {
   parseDue, countdown, dueValue, applyDue,
   parseEstimate, formatEstimate, applyEstimate, metaChips,
   newCardYaml, swatchChoice, movedPastSlop, edgeScroll,
+  blockerLinks, toggleBlocker, finishedColumns, isFinished, blockerChip,
 };
