@@ -756,7 +756,7 @@ class LabelSettings extends PluginSettingTab {
           this.plugin.repaintAll();
         });
       });
-    containerEl.createEl("h3", { text: "Label colors" });
+    new Setting(containerEl).setName("Label colors").setHeading();
     containerEl.createEl("p", { text: "Colors for card labels. \"Auto\" picks a stable color from the label's name." });
     const labels = this.plugin.allLabels();
     if (!labels.length) containerEl.createEl("p", { text: "No card has a label yet. Use \"Labels…\" in a card's menu." });
