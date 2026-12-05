@@ -4,35 +4,65 @@ An Obsidian plugin that adds Trello-style card actions to the **Bases Kanban** v
 
 ![Demo: card chips, dependencies, one-tap archive, drag to reorder, the new-card form and label colors](docs/demo.gif)
 
-## How boards are set up
+## Requirements
 
-A board is a `.base` file whose filter is `board == "<Board name>"`, with a Kanban view grouped by `status`. Each card is a note with frontmatter like:
+Obsidian 1.14 or later with the **Bases** core plugin on (it provides the Kanban view). Works on desktop and mobile.
 
-```yaml
----
-board: Goals
-status: Next actions
-position: 3
-labels: [health]
-priority: high
-due: 2026-12-10T17:00
-estimate: 1h30m
----
-```
+## Set up a board
 
-Sort the Kanban view so cards without a `position` go last, then by creation time. In the `.base` file:
+A board is a `.base` file plus a folder of notes, one note per card. The plugin works on any Kanban view whose cards have a `board` property; the column is the card's `status`.
 
-```yaml
-formulas:
-  order: if(position.isType("number"), position, 1000000)
-views:
-  - type: kanban
-    sort:
-      - property: formula.order
-        direction: ASC
-      - property: file.ctime
-        direction: ASC
-```
+1. Create `Projects.base` with this content (change the board name and columns to taste):
+
+   ```yaml
+   filters:
+     and:
+       - board == "Projects"
+   formulas:
+     order: if(position.isType("number"), position, 1000000)
+   views:
+     - type: kanban
+       name: Board
+       filters:
+         and:
+           - status != "Archive"
+       groupBy:
+         property: status
+         direction: ASC
+       groupOrder:
+         - To do
+         - Doing
+         - Done
+       order:
+         - file.name
+         - labels
+       sort:
+         - property: formula.order
+           direction: ASC
+         - property: file.ctime
+           direction: ASC
+   newItemFolder: Projects
+   ```
+
+   Listing `labels` in `order` is what gives each card its chip row. The sort keeps cards where you drop them, and puts cards without a `position` last.
+
+2. Add cards with **+ New** at the bottom of a column. A card is an ordinary note; the plugin only ever edits its frontmatter:
+
+   ```yaml
+   ---
+   board: Projects
+   status: To do
+   position: 3
+   labels: [Launch]
+   priority: high
+   due: 2026-12-10T17:00
+   estimate: 1h30m
+   blocked_by:
+     - "[[Record the demo video]]"
+   ---
+   ```
+
+   Everything after `status` is optional.
 
 ## Features
 
@@ -52,9 +82,21 @@ Every action only edits the card's frontmatter.
 
 The strip is drawn in the labels row, so a board shows priority, due date and estimate when its Kanban view lists `labels` as a property. The values are read straight from each card's note; the view doesn't need to list them.
 
+### Commands
+
+Archive, Restore, Move to column…, Toggle a label…, Set priority…, Set due date…, Set estimate…, Set blockers… (each for the open card), Move card up / down / to top / to bottom, and Manage label colors…. None has a default hotkey.
+
+### Settings
+
+- **Phone drag hold**: how long to hold a card on a phone or tablet before it drags (default 200 ms).
+- **Columns that count as finished**: a blocker in one of these columns no longer counts (default `Done`; Archive always counts).
+- **Label colors**: the same choice as the Manage labels window.
+
 ## Install
 
-Until it's in Obsidian's community plugin list: download `main.js`, `manifest.json` and `styles.css` from the latest [release](https://github.com/altoncheng/kanban-card-actions/releases/latest) into `<vault>/.obsidian/plugins/kanban-card-actions/`, then turn the plugin on in Settings → Community plugins. Needs Obsidian 1.14 or later (Bases with the Kanban view).
+In Obsidian: Settings → Community plugins → Browse, search for **Kanban Card Actions**, then Install and Enable.
+
+Or by hand: download `main.js`, `manifest.json` and `styles.css` from the latest [release](https://github.com/altoncheng/kanban-card-actions/releases/latest) into `<vault>/.obsidian/plugins/kanban-card-actions/`, then turn the plugin on in Settings → Community plugins.
 
 ## Development
 

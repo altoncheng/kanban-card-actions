@@ -4,9 +4,9 @@ Canonical rules for every AI agent working in this repo. `CLAUDE.md` and `GEMINI
 
 ## Project
 
-- **What this is:** an Obsidian plugin that adds Trello-style card actions to the Bases Kanban view: archive/restore, move, labels, and a safe "+ New" form. Cards are notes with a `board` property; every action only edits frontmatter.
+- **What this is:** an Obsidian plugin that adds Trello-style card actions to the Bases Kanban view: archive/restore, drag to reorder, labels with colors, priority, due dates, estimates, dependencies, and a "+ New" form. Cards are notes with a `board` property; every action only edits frontmatter.
 - **Stack:** plain JavaScript, no build step. Obsidian loads `main.js`, `manifest.json` and `styles.css` from the repo root as they are. Only the `obsidian` module may be `require`d at runtime (Obsidian does not resolve relative requires in plugins).
-- **Tests:** `node --test` with no dependencies. `tests/obsidian-stub.js` stands in for the `obsidian` module; pure helpers are exposed on the plugin class as `KanbanCardActions.helpers` for tests.
+- **Tests:** `node --test` with no dependencies. `tests/load-plugin.js` stands in for the `obsidian` module and returns the pure helpers that `main.js` exports as `module.exports.helpers`.
 - **Repo is meant to be public.** Never commit vault content, real card names, personal names, paths with usernames, or `data.json`.
 
 ## Workflow: spec → tests → implement
