@@ -60,6 +60,9 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: var(--kanban-title-lines);
   overflow: hidden;
+  /* The rendered value pads 4px top and bottom; the title box is only two lines
+     tall, so that padding pushed the text down and cut off a second line. */
+  padding-block: 0;
 }
 
 .bases-kanban-card-property.mod-title .bases-kanban-card-line * {
@@ -92,10 +95,10 @@
 /* Same trick for size: a short value line, and a tighter gap between the title
    and the line below it (both are read from the sample to size the cards). */
 .bases-kanban-card-property:not(.mod-title) .bases-kanban-card-line {
-  height: 14px;
+  height: 16px;
 }
 .bases-kanban-card {
-  gap: 2px;
+  gap: 4px;
   padding-block: 6px;
 }
 /* keep the chips clear of the label button */
@@ -103,7 +106,7 @@
   padding-inline-end: 20px;
 }
 /* The rendered value pads the line by 4px top and bottom, which leaves the chips'
-   box 6px tall inside a 14px row and crops them: give the chips the full row. */
+   box short inside the row and crops them: give the chips the full row. */
 .bases-kanban-card-property[data-property="note.labels"] .bases-kanban-card-line {
   padding-block: 0;
 }
@@ -123,12 +126,12 @@
 .bases-kanban-card .bases-kanban-card-line .kca-chip,
 .bases-kanban-card .bases-kanban-card-line .kca-meta-chip {
   box-sizing: border-box;
-  height: 13px;
+  height: 15px;
   margin: 0;
   border: none;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: var(--font-normal);
-  line-height: 13px;
+  line-height: 15px;
   vertical-align: middle;
 }
 .bases-kanban-card .bases-kanban-card-line .kca-chip * {
@@ -191,8 +194,8 @@
   align-items: center;
   padding: 0 4px;
   border-radius: var(--radius-s);
-  font-size: 9px;
-  line-height: 13px;
+  font-size: 10px;
+  line-height: 15px;
   color: var(--kca-c, var(--text-muted));
 }
 .kca-meta-priority,
@@ -209,8 +212,8 @@
 .kca-meta-estimate::before {
   content: "";
   display: inline-block;
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
   background-color: currentColor;
 }
 .kca-meta-estimate::before {
@@ -227,12 +230,12 @@
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpolyline points='12 6 12 12 16 14'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 /* If a view also lists priority, due or estimate as rows, they show the Kanban's
-   plain values; keep them inside their 14px row. */
+   plain values; keep them inside their 16px row. */
 .bases-kanban-card-property[data-property="note.due"] .bases-kanban-card-line,
 .bases-kanban-card-property[data-property="note.estimate"] .bases-kanban-card-line {
   padding-block: 0;
   font-size: 11px;
-  line-height: 14px;
+  line-height: 16px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
