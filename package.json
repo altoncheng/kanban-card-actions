@@ -3,11 +3,11 @@
   "private": true,
   "description": "Obsidian plugin: Trello-style card actions for the Bases Kanban view.",
   "scripts": {
-    "build": "node --check main.js && node -e \"for (const f of ['main.js','manifest.json','styles.css']) require('fs').accessSync(f)\"",
+    "build": "node --check src/main.js && node scripts/build.mjs",
     "test": "node --test",
-    "lint": "node --check main.js && node --check scripts/deploy.mjs",
-    "check": "npm run lint && npm test",
-    "deploy": "node scripts/deploy.mjs"
+    "lint": "node --check src/main.js && node --check scripts/build.mjs && node --check scripts/deploy.mjs",
+    "check": "npm run lint && npm test && npm run build",
+    "deploy": "npm run build && node scripts/deploy.mjs"
   },
   "engines": {
     "node": ">=20"

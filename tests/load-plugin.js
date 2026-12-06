@@ -1,4 +1,4 @@
-// Loads main.js outside Obsidian: a bare stand-in for the `obsidian` module, then
+// Loads src/main.js outside Obsidian: a bare stand-in for the `obsidian` module, then
 // returns the pure helpers the plugin exposes for tests.
 "use strict";
 const Module = require("node:module");
@@ -15,4 +15,4 @@ Module._load = function (request, ...rest) {
   return request === "obsidian" ? obsidian : load.call(this, request, ...rest);
 };
 
-module.exports = require("../main.js").helpers;
+module.exports = require("../src/main.js").helpers;
