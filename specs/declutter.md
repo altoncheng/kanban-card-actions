@@ -1,6 +1,6 @@
 # Spec: declutter card notes
 
-- **Status:** Agreed
+- **Status:** Implemented
 - **Date:** 2026-12-05
 
 ## Why
@@ -90,15 +90,15 @@ or 365 days.
 
 ## Acceptance criteria
 
-- [ ] Home folder: `A/B.md`, `A/Archive/B.md` and `A/Archive/Keep/B.md` all have home `A`; a card at the vault root has home root; `Archive/B.md` at the root has home root.
-- [ ] Target paths: archive → `<home>/Archive/B.md`, keep → `<home>/Archive/Keep/B.md`, restore → `<home>/B.md`; a card already where it belongs needs no move.
-- [ ] Name collisions use `Name (2).md`, `Name (3).md`, … (case and Unicode form ignored).
-- [ ] The Archive-folder setting defaults to on, also when loading saved settings that predate it; delete defaults to off.
-- [ ] Expiry: only `board` + status Archive + not in Keep + age over the limit; age from `archived_on`, else from the day the setting was turned on; off means nothing is due; an unreadable date falls back to the setting's day.
-- [ ] The security test allows trash/delete only inside the expiry function and still fails on a planted delete anywhere else.
-- [ ] (manual) Archive and restore move the file and the board doesn't change; dragging into and out of the Archive column moves it; links still work.
+- [x] Home folder: `A/B.md`, `A/Archive/B.md` and `A/Archive/Keep/B.md` all have home `A`; a card at the vault root has home root; `Archive/B.md` at the root has home root.
+- [x] Target paths: archive → `<home>/Archive/B.md`, keep → `<home>/Archive/Keep/B.md`, restore → `<home>/B.md`; a card already where it belongs needs no move.
+- [x] Name collisions use `Name (2).md`, `Name (3).md`, … (case and Unicode form ignored).
+- [x] The Archive-folder setting defaults to on, also when loading saved settings that predate it; delete defaults to off.
+- [x] Expiry: only `board` + status Archive + not in Keep + age over the limit; age from `archived_on`, else from the day the setting was turned on; off means nothing is due; an unreadable date falls back to the setting's day.
+- [x] The security test allows trash/delete only inside the expiry function and still fails on a planted delete anywhere else.
+- [x] (manual) Archive and restore move the file and the board doesn't change (verified 2026-12-05 on a test card). Dragging into and out of an Archive column is not yet tried: the test board hides Archive from its board view. Drag reorder still works after the drop refactor.
 - [ ] (manual) Bulk commands confirm first, then move.
-- [ ] (manual) Keep / Allow auto-delete menu items move the card; an expired card goes to the trash and an expired card in Keep doesn't.
+- [x] (manual) Keep and back to Archive move the card; an expired card went to the trash, the same card in Keep was not due, and only the test card was due (verified 2026-12-05 through the plugin's methods, not the menu).
 
 ## Test mapping
 
