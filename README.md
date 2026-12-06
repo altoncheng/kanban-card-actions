@@ -82,7 +82,7 @@ A board is a `.base` file plus a folder of notes, one note per card. The plugin 
   - estimate is how long a card should take (`30m`, `2h`, `1h30m`, `1d` = 8h), with a clock.
 - **Dependencies**: "Blocked by…" in the card menu picks the cards (on any board) this one waits on, saved as links in `blocked_by`. A small link icon shows while any of them is unfinished; hover for their names, click to list and open them. Nothing is enforced. A blocker counts as finished in Archive or in the columns named in settings (default `Done`).
 - **"+ New" form**: title, notes, and optional priority, due date, estimate and labels. It writes the finished card in one go, so sync services don't split it into duplicate notes.
-- **File name fixes**: on desktop, cards named with characters iOS or Windows can't use are renamed to lookalikes.
+- **Card name checks**: a card's title is its file name, and file names have limits that differ between Windows, Android, iOS and macOS. A small warning icon shows on cards that break one: red for a name some system can't store (`* ? < > " | : \`, a trailing dot or space, a reserved name like `CON`, over 240 bytes), orange for characters that break links to the card (`# ^ [ ]`). Hover for the reasons; click to rename it to a safe name (a shortened title moves to the top of the note). The "+ New" form shows the same reasons as you type. On desktop, cards with characters iOS or Windows can't use are still renamed to lookalikes automatically.
 
 Every action edits the card's frontmatter; archiving can also move the note, as above.
 
@@ -105,7 +105,7 @@ Archive, Restore, Move to column…, Toggle a label…, Set priority…, Set due
 
 ## Privacy
 
-The plugin works only inside your vault and makes no network requests. To find cards, labels and blockers it reads the frontmatter of your notes through Obsidian's metadata cache, which is why it lists every note's path. It only changes card notes (notes with a `board` property): it edits their frontmatter, creates a note when you add a card, moves archived cards into and out of Archive folders, and on desktop renames a card whose file name iOS or Windows can't open. It never deletes notes unless you turn on "Delete archived cards after", and then only sends archived cards past your limit to the trash.
+The plugin works only inside your vault and makes no network requests. To find cards, labels and blockers it reads the frontmatter of your notes through Obsidian's metadata cache, which is why it lists every note's path. It only changes card notes (notes with a `board` property): it edits their frontmatter, creates a note when you add a card, moves archived cards into and out of Archive folders, renames a card when you choose "Fix name", and on desktop renames a card whose file name iOS or Windows can't open. It never deletes notes unless you turn on "Delete archived cards after", and then only sends archived cards past your limit to the trash.
 
 Release files are built by GitHub Actions with a signed provenance attestation, so you can check they came from this repo:
 
@@ -123,7 +123,7 @@ Or by hand: download `main.js`, `manifest.json` and `styles.css` from the latest
 
 ## Development
 
-No build step: `main.js`, `manifest.json` and `styles.css` are the plugin.
+No build step: `main.js`, `manifest.json` and `styles.css` are the plugin. `npm run build` only checks them, so Obsidian's build verification can confirm the released files are the repo's own.
 
 ```sh
 npm run check                          # syntax check + tests (Node 20+)

@@ -52,6 +52,51 @@ const yamlValue = (v) => (/^\p{L}[\p{L}\p{N} \/’_-]*$/u.test(v) && !/^(true|fa
 
 /** Card file name and body from what was typed. A title too long for a file name
  * ends with "…" and its full text goes in the body, so nothing is lost. */
+/* ---------- card names ----------
+ * A card's title is its file name, so it must be a name every system can store.
+ * nameIssues explains what's wrong; fixName makes a safe name. */
+const LINK_CHARS = /[#^[\]]/g; // fine in a file name, but they break [[links]]
+const LINK_LOOKALIKE = { "#": "＃", "^": "＾", "[": "［", "]": "］" };
+const CONTROL = /[\u0000-\u001f\u007f]/g;
+const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+const charsIn = (text, re) => [...new Set(text.match(new RegExp(re.source, "g")) ?? [])];
+
+/** [{ level: "problem" | "warning", rule, text }], problems first. (No path-length
+ * rule: Obsidian on Windows runs on Node, which handles long paths itself.) */
+function nameIssues(name) {
+  const issues = [];
+  const problem = (rule, text) => issues.push({ level: "problem", rule, text });
+  const warning = (rule, text) => issues.push({ level: "warning", rule, text });
+  const bad = charsIn(name, UNSAFE);
+  if (bad.length) problem("chars", `Has ${bad.join(" ")}: Windows and Android don't allow ${bad.length > 1 ? "them" : "it"} in file names`);
+  if (new RegExp(CONTROL.source).test(name)) problem("control", "Has a control character (a tab or line break), which no system allows in file names");
+  if (/[. ]$/.test(name)) problem("ending", "Ends with a dot or a space, which Windows drops");
+  if (RESERVED.test(name.trim())) problem("reserved", `"${name.trim()}" is a reserved name on Windows`);
+  const bytes = byteLength(name);
+  if (bytes > MAX_NAME_BYTES) problem("length", `${bytes} bytes long; file names here stop at ${MAX_NAME_BYTES} (accents and emoji count as 2–4)`);
+  const links = charsIn(name, LINK_CHARS);
+  if (links.length) warning("link", `Has ${links.join(" ")}: links to this card can break`);
+  return issues;
+}
+
+/** A safe file name for a title: { name, cut }. `cut` means it was shortened
+ * (ending in "…"), so the full title belongs in the note body. */
+function fixName(title) {
+  let name = title.replace(/\s+/g, " ").replace(CONTROL, "")
+    .replace(UNSAFE, (c) => LOOKALIKE[c] ?? " ").replace(LINK_CHARS, (c) => LINK_LOOKALIKE[c])
+    .replace(/\//g, "-").replace(/\s+/g, " ").replace(/^\.+/, "").replace(/[. ]+$/, "").trim() || "Untitled";
+  if (RESERVED.test(name)) name = `${name} card`;
+  if (byteLength(name) <= MAX_NAME_BYTES) return { name, cut: false };
+  let cut = "";
+  for (const ch of name) {
+    if (byteLength(cut + ch) > MAX_NAME_BYTES - byteLength("…")) break;
+    cut += ch;
+  }
+  return { name: `${cut.trimEnd()}…`, cut: true };
+}
+
+/** Card file name and body from what was typed. A title too long for a file name
+ * ends with "…" and its full text goes in the body, so nothing is lost. */
 function cardParts(rawTitle, rawNotes) {
   let title = rawTitle.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join(" · ");
   let notes = rawNotes.trim();
@@ -60,19 +105,35 @@ function cardParts(rawTitle, rawNotes) {
     title = first.trim();
     notes = rest.join("\n").trim();
   }
-  let name = title.replace(UNSAFE, (c) => LOOKALIKE[c] ?? " ").replace(/\//g, "-")
-    .replace(/\s+/g, " ").replace(/^\.+/, "").replace(/[. ]+$/, "") || "Untitled";
-  let body = notes;
-  if (byteLength(name) > MAX_NAME_BYTES) {
-    let cut = "";
-    for (const ch of name) {
-      if (byteLength(cut + ch) > MAX_NAME_BYTES - byteLength("…")) break;
-      cut += ch;
-    }
-    name = `${cut.trimEnd()}…`;
-    body = notes ? `${title}\n\n${notes}` : title;
-  }
+  const { name, cut } = fixName(title);
+  const body = cut ? (notes ? `${title}\n\n${notes}` : title) : notes;
   return { name, body };
+}
+
+/** The board's warning icon for a card with name issues, or null. */
+function nameChip(issues) {
+  if (!issues.length) return null;
+  const problem = issues.some((i) => i.level === "problem");
+  return {
+    kind: "name", text: "", color: problem ? "red" : "orange",
+    title: `File name: ${issues.map((i) => i.text).join(". ")}. Click to fix.`,
+  };
+}
+
+/** The "+ New" form's note under the title, as lines, or null when all is well. */
+function nameHint(rawTitle) {
+  const title = rawTitle.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join(" · ");
+  if (!title) return null;
+  const lines = [];
+  const { name, cut } = fixName(title);
+  if (!cut && name !== title) {
+    lines.push(`Saved as "${name}"`);
+    for (const i of nameIssues(title)) if (i.rule !== "length") lines.push(i.text);
+  }
+  const bytes = byteLength(title);
+  if (bytes > 180) lines.push(`${bytes} / ${MAX_NAME_BYTES} bytes`);
+  if (cut) lines.push(`Too long for a file name: saved as "${name}", and the full title goes at the top of the note.`);
+  return lines.length ? lines : null;
 }
 
 /* ---------- card order ----------
@@ -566,9 +627,17 @@ class NewCardModal extends Modal {
     this.titleEl.setText(`New card in ${this.target.status}`);
     contentEl.addClass("kca-new-card");
     this.titleInput = contentEl.createEl("input", { type: "text", attr: { placeholder: "Title" } });
+    // why the file name will differ from the title, before Add is pressed
+    const hint = contentEl.createDiv("kca-name-hint");
+    const paintHint = () => {
+      hint.empty();
+      for (const line of nameHint(this.titleInput.value) ?? []) hint.createDiv({ text: line });
+    };
+    this.titleInput.addEventListener("input", paintHint);
     this.notesInput = contentEl.createEl("textarea", { attr: { placeholder: "Notes (optional)", rows: "4" } });
     this.titleInput.value = d.title ?? "";
     this.notesInput.value = d.notes ?? "";
+    paintHint();
     this.priority = d.priority ?? null;
     this.labels = cleanLabels(d.labels);
     this.buildFields(contentEl.createDiv("kca-new-card-fields"), d);
@@ -1420,6 +1489,8 @@ module.exports = class KanbanCardActions extends Plugin {
     const chips = metaChips(fm, new Date());
     const blocked = file ? blockerChip(this.blockersOf(file), finishedColumns(this.settings.finishedColumns)) : null;
     if (blocked) chips.push(blocked);
+    const named = file ? nameChip(nameIssues(file.basename)) : null;
+    if (named) chips.push(named);
     let strip = line.querySelector(":scope > .kca-meta");
     card.querySelectorAll(".kca-meta").forEach((el) => { if (el !== strip) el.remove(); });
     if (!chips.length) {
@@ -1438,6 +1509,7 @@ module.exports = class KanbanCardActions extends Plugin {
       el.setAttribute("data-tooltip-position", "top");
       if (c.color) el.style.setProperty("--kca-c", colorVar(c.color));
       if (c.kind === "blocked") this.wireBlockerChip(el, card);
+      if (c.kind === "name") this.wireNameChip(el, card);
     }
     if (line.firstChild !== strip) line.prepend(strip);
     line.addClass("kca-has-meta");
@@ -1486,6 +1558,52 @@ module.exports = class KanbanCardActions extends Plugin {
 
   /** The blocker chip lists its blockers on click (open one) and, on a computer,
    * outlines the blocker cards on screen while hovered. */
+  wireNameChip(el, card) {
+    for (const ev of ["pointerdown", "mousedown", "touchstart", "dragstart"]) {
+      el.addEventListener(ev, (e) => e.stopPropagation());
+    }
+    el.addEventListener("click", async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const file = await this.fileForCard(card);
+      if (file) this.fixCardName(file);
+    });
+  }
+
+  /** Asks, then renames a card to a safe name; a shortened name's full title
+   * goes at the top of the note so nothing is lost. */
+  fixCardName(file) {
+    const { name, cut } = fixName(file.basename);
+    if (name === file.basename) return new Notice("This card's name is fine.");
+    new ConfirmModal(this.app, "Fix the card's file name?", [
+      `New name: "${name}"`,
+      ...(cut ? ["It's too long for a file name, so the full title goes at the top of the note."] : []),
+      "Links to the card follow the rename when \"Automatically update internal links\" is on.",
+    ], "Rename", async (ok) => {
+      if (!ok) return;
+      const full = file.basename;
+      try {
+        if (cut) {
+          await this.app.vault.process(file, (data) => {
+            const fm = /^---\r?\n[\s\S]*?\r?\n---(\r?\n|$)/.exec(data);
+            const head = fm ? fm[0] : "";
+            const rest = data.slice(head.length).replace(/^\s+/, "");
+            return `${head}${full}${rest ? `\n\n${rest}` : "\n"}`;
+          });
+        }
+        const dir = file.parent && file.parent.path !== "/" ? `${file.parent.path}/` : "";
+        const taken = new Set((file.parent?.children ?? []).filter((f) => f !== file)
+          .map((f) => f.path.normalize("NFC").toLowerCase()));
+        const target = uniquePath(`${dir}${name}.md`, (p) => taken.has(p.normalize("NFC").toLowerCase()));
+        await this.app.fileManager.renameFile(file, target);
+        new Notice(`Renamed to ${file.basename}`);
+      } catch (e) {
+        console.error("Kanban Card Actions: rename failed", file.path, e);
+        new Notice(`Couldn't rename the card: ${e.message}`);
+      }
+    }).open();
+  }
+
   wireBlockerChip(el, card) {
     for (const ev of ["pointerdown", "mousedown", "touchstart", "dragstart"]) {
       el.addEventListener(ev, (e) => e.stopPropagation());
@@ -2356,4 +2474,5 @@ module.exports.helpers = {
   windowHooks, isElement,
   homeFolder, placeOf, cardPath, uniquePath, withDefaults, isExpired, dateStamp, stampArchived,
   archiveFoldersToHide, addFilters, removeFilters, archivedList,
+  nameIssues, fixName, cardParts, nameHint, nameChip,
 };

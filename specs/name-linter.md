@@ -24,7 +24,10 @@ phone, renaming the file) are never checked.
 | A Windows reserved name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, with or without an extension) | problem | Windows can't create the file |
 | Longer than 240 bytes (UTF-8) | problem | Most file systems stop at 255 bytes, and the plugin needs room for `(2).md`. Accents and emoji count as 2–4 bytes. |
 | `# ^ [ ]` in the name | warning | The file is fine, but links to the card break (`#` and `^` start a heading or block link) |
-| Path longer than 200 characters (folders + name) | warning | Windows stops at 260 characters for the whole path unless long paths are on, and the vault's own folder counts too |
+
+No path-length rule: Windows' 260-character path limit doesn't bind Obsidian,
+which runs on Node (Node handles long paths itself), and on a real 558-card board
+it flagged 44 cards that work fine everywhere (decided 2026-12-05).
 
 ### In the "+ New" form
 
@@ -46,8 +49,7 @@ The form's fix itself also covers the new rules: `# ^ [ ]` become lookalikes
 - Clicking it asks **"Fix name?"**, showing the new name and, if the name is
   shortened, that the full title goes at the top of the note's body. Fix renames
   with Obsidian's own rename, so links follow when "Automatically update internal
-  links" is on. A path-length warning alone has no fix; the tooltip says to use a
-  shorter folder or title.
+  links" is on.
 - This works on every device; nothing is renamed without the click. The existing
   automatic desktop rename for `* ? < > " | : \` stays.
 
