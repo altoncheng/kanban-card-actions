@@ -110,8 +110,10 @@ function cardParts(rawTitle, rawNotes) {
   return { name, body };
 }
 
-/** The board's warning icon for a card with name issues, or null. */
-function nameChip(issues) {
+/** The board's warning icon for a card with name issues, or null. Length alone
+ * gets no icon: the note exists, and a long title is a style choice. */
+function nameChip(allIssues) {
+  const issues = allIssues.filter((i) => i.rule !== "length");
   if (!issues.length) return null;
   const problem = issues.some((i) => i.level === "problem");
   return {
@@ -119,6 +121,8 @@ function nameChip(issues) {
     title: `File name: ${issues.map((i) => i.text).join(". ")}. Click to fix.`,
   };
 }
+
+const LONG_TITLE = 80; // characters; past this the form suggests moving details to Notes
 
 /** The "+ New" form's note under the title, as lines, or null when all is well. */
 function nameHint(rawTitle) {
@@ -130,6 +134,8 @@ function nameHint(rawTitle) {
     lines.push(`Saved as "${name}"`);
     for (const i of nameIssues(title)) if (i.rule !== "length") lines.push(i.text);
   }
+  const chars = [...title].length;
+  if (!cut && chars > LONG_TITLE) lines.push(`Long title (${chars} characters): a short title with the details in Notes reads better on the board.`);
   const bytes = byteLength(title);
   if (bytes > 180) lines.push(`${bytes} / ${MAX_NAME_BYTES} bytes`);
   if (cut) lines.push(`Too long for a file name: saved as "${name}", and the full title goes at the top of the note.`);
@@ -424,6 +430,48 @@ function metaChips(fm, now) {
   return chips;
 }
 
+/* ---------- card bar ----------
+ * A thin bar above an open card note: priority, due, estimate and labels, each
+ * opening the plugin's picker, so a field takes a click instead of the
+ * properties panel's add-name-type-value. */
+
+/** The bar's items for a card's frontmatter at `now`, in display order:
+ * [{ field, set, text, color, title, labels? }]. Unreadable values count as unset. */
+function cardBarItems(fm, now) {
+  fm = fm ?? {};
+  const prio = priorityColor(fm[PRIORITY]);
+  const level = prio ? fm[PRIORITY].trim().toLowerCase() : null;
+  const due = parseDue(fm[DUE]);
+  const left = due ? countdown({ due: fm[DUE], status: fm.status, done: fm.done }, now) : null;
+  const when = due ? String(fm[DUE]).trim().replace("T", " ") : null;
+  const minutes = parseEstimate(typeof fm[ESTIMATE] === "number" ? `${fm[ESTIMATE]}h` : fm[ESTIMATE]);
+  const labels = cleanLabels(toLabels(fm[LABELS]).map(String));
+  return [
+    prio
+      ? { field: "priority", set: true, text: `${level[0].toUpperCase()}${level.slice(1)}`, color: prio, title: "Priority: click to change" }
+      : { field: "priority", set: false, text: "Priority", color: null, title: "Set priority" },
+    due
+      ? { field: "due", set: true, text: left ? left.text : when, color: left?.color ?? null, title: `Due ${when}: click to change` }
+      : { field: "due", set: false, text: "Due", color: null, title: "Set a due date" },
+    minutes
+      ? { field: "estimate", set: true, text: formatEstimate(minutes), color: null, title: "Estimate: click to change" }
+      : { field: "estimate", set: false, text: "Estimate", color: null, title: "Set a time estimate" },
+    labels.length
+      ? { field: "labels", set: true, text: "", color: null, title: "Labels: click to add or remove", labels }
+      : { field: "labels", set: false, text: "Labels", color: null, title: "Add a label" },
+  ];
+}
+
+/** The due picker's one-click dates from `now`: Today, Tomorrow, Next week. */
+function dueQuickPicks(now) {
+  const pad = (n) => String(n).padStart(2, "0");
+  const day = (offset) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+  return [{ label: "Today", value: day(0) }, { label: "Tomorrow", value: day(1) }, { label: "Next week", value: day(7) }];
+}
+
 /* ---------- dependencies ---------- */
 
 const BLOCKED_BY = "blocked_by";
@@ -477,7 +525,8 @@ const KEEP_DIR = "Keep";
 const ARCHIVED_ON = "archived_on";
 const DELETE_CHOICES = [0, 7, 14, 30, 60, 90, 180, 365]; // 0 = off
 const DEFAULTS = { labelColors: {}, touchHoldMs: DEFAULT_HOLD, finishedColumns: "Done",
-  archiveFolder: true, deleteAfterDays: 0, deleteSince: null, hideArchive: false, hiddenFilters: [] };
+  archiveFolder: true, deleteAfterDays: 0, deleteSince: null, hideArchive: false, hiddenFilters: [],
+  cardBar: true };
 
 /** Saved settings over the defaults, so a setting added later starts at its default. */
 const withDefaults = (saved) => Object.assign({}, DEFAULTS, { labelColors: {}, hiddenFilters: [] }, saved ?? {});
@@ -929,6 +978,13 @@ class DueModal extends FormModal {
     this.current = parseDue(current);
   }
   build(el) {
+    const picks = el.createDiv("kca-form-picks");
+    for (const pick of dueQuickPicks(new Date())) {
+      picks.createEl("button", { text: pick.label }).addEventListener("click", () => {
+        this.dateInput.value = pick.value;
+        void this.save();
+      });
+    }
     const row = el.createDiv("kca-form-row");
     this.dateInput = row.createEl("input", { type: "date" });
     this.timeInput = row.createEl("input", { type: "time", attr: { "aria-label": "Time (optional)" } });
@@ -1114,6 +1170,13 @@ class LabelSettings extends PluginSettingTab {
           this.plugin.repaintAll();
         });
       });
+    new Setting(containerEl).setName("Show the card bar in card notes")
+      .setDesc("A thin bar above an open card with its priority, due date, estimate and labels. Click one to set or change it.")
+      .addToggle((t) => t.setValue(this.plugin.settings.cardBar).onChange(async (v) => {
+        this.plugin.settings.cardBar = v;
+        await this.plugin.saveData(this.plugin.settings);
+        this.plugin.refreshCardBars();
+      }));
     new Setting(containerEl).setName("Archive").setHeading();
     new Setting(containerEl).setName("Move archived cards into an Archive folder")
       .setDesc("An archived card moves into an \"Archive\" folder next to it, and back out when restored. Boards don't change. Cards archived before this was on stay put; the command \"Move archived cards into Archive folders\" sorts them.")
@@ -1255,12 +1318,13 @@ module.exports = class KanbanCardActions extends Plugin {
       this.repaintTimer = window.setTimeout(() => this.repaintAll(), 300);
     }));
     // countdowns age: "5h left" must not stay "5h left"
-    this.registerInterval(window.setInterval(() => this.repaintAll(), 10 * 60 * 1000));
+    this.registerInterval(window.setInterval(() => { this.repaintAll(); this.refreshCardBars(); }, 10 * 60 * 1000));
 
     this.hooks = windowHooks();
     this.installCardButtons();
     this.installNewCardForm();
     this.installDragOrder();
+    this.installCardBar();
     if (Platform.isMobile) this.installTouchDrag();
     // the main window once the layout is in; each pop-out as it opens and closes
     this.app.workspace.onLayoutReady(() => {
@@ -1303,6 +1367,8 @@ module.exports = class KanbanCardActions extends Plugin {
       doc.querySelectorAll(".kca-chip").forEach((el) => el.removeClass("kca-chip"));
       doc.querySelectorAll(".kca-meta, .kca-labels-menu, .kca-archived-menu").forEach((el) => el.remove());
       doc.querySelectorAll(".kca-has-meta").forEach((el) => el.removeClass("kca-has-meta"));
+      doc.querySelectorAll(".kca-card-bar").forEach((el) => el.remove());
+      doc.querySelectorAll(".kca-has-card-bar").forEach((el) => el.removeClass("kca-has-card-bar"));
     }
     this.hooks?.detachAll(); // observers and document listeners, in every window
   }
@@ -2419,6 +2485,71 @@ module.exports = class KanbanCardActions extends Plugin {
     });
   }
 
+  /* ---------- card bar ---------- */
+  installCardBar() {
+    const refresh = () => this.refreshCardBars();
+    this.app.workspace.onLayoutReady(refresh);
+    this.registerEvent(this.app.workspace.on("file-open", () => window.setTimeout(refresh, 0)));
+    this.registerEvent(this.app.workspace.on("layout-change", refresh));
+    this.registerEvent(this.app.metadataCache.on("changed", (file) => {
+      for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
+        if (leaf.view?.file === file) this.paintCardBar(leaf.view);
+      }
+    }));
+  }
+
+  refreshCardBars() {
+    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) this.paintCardBar(leaf.view);
+  }
+
+  /** Adds, updates or removes the bar at the top of one note view. */
+  paintCardBar(view) {
+    const host = view?.contentEl;
+    if (!host) return;
+    let bar = host.querySelector(":scope > .kca-card-bar");
+    const file = view.file;
+    const fm = file && this.settings.cardBar && this.cardInfo(file) ? this.frontmatter(file) : null;
+    if (!fm) {
+      bar?.remove();
+      host.removeClass("kca-has-card-bar");
+      return;
+    }
+    const items = cardBarItems(fm, new Date());
+    const colors = items.flatMap((i) => (i.labels ?? []).map((l) => this.labelColor(l)));
+    const sig = JSON.stringify([file.path, items, colors]);
+    if (bar && bar.dataset.sig === sig) return;
+    if (bar) bar.empty();
+    else {
+      bar = createDiv("kca-card-bar");
+      host.prepend(bar);
+      host.addClass("kca-has-card-bar");
+    }
+    bar.dataset.sig = sig;
+    const row = bar.createDiv("kca-card-bar-row");
+    const icons = { priority: "lucide-flag", due: "lucide-calendar", estimate: "lucide-clock", labels: "lucide-tag" };
+    const open = {
+      priority: (f) => this.choosePriority(f), due: (f) => this.chooseDue(f),
+      estimate: (f) => this.chooseEstimate(f), labels: (f) => this.chooseLabel(f),
+    };
+    for (const item of items) {
+      const btn = row.createEl("button", { cls: `kca-bar-item kca-bar-${item.field}${item.set ? "" : " is-unset"}` });
+      btn.setAttribute("aria-label", item.title);
+      btn.setAttribute("data-tooltip-position", "bottom");
+      if (item.color) btn.style.setProperty("--kca-c", colorVar(item.color));
+      setIcon(btn.createSpan("kca-bar-icon"), item.set ? icons[item.field] : "lucide-plus");
+      if (item.labels) {
+        for (const label of item.labels) {
+          const chip = btn.createSpan({ cls: "kca-bar-label", text: label });
+          chip.style.setProperty("--kca-c", this.labelColor(label));
+        }
+      } else btn.createSpan({ text: item.text });
+      btn.addEventListener("click", () => {
+        const current = view.file; // the view may have moved to another note
+        if (current && this.cardInfo(current)) open[item.field](current);
+      });
+    }
+  }
+
   /* ---------- priority, due date, estimate ---------- */
   frontmatter(file) {
     return this.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
@@ -2475,4 +2606,5 @@ module.exports.helpers = {
   homeFolder, placeOf, cardPath, uniquePath, withDefaults, isExpired, dateStamp, stampArchived,
   archiveFoldersToHide, addFilters, removeFilters, archivedList,
   nameIssues, fixName, cardParts, nameHint, nameChip,
+  cardBarItems, dueQuickPicks,
 };

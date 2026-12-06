@@ -61,8 +61,13 @@ test("form hint", () => {
   const changed = h.nameHint("Why? now");
   assert.match(changed[0], /Saved as "Why？ now"/);
   assert.ok(changed.some((l) => /Windows/.test(l)));
+  assert.equal(h.nameHint("a".repeat(80)), null);
+  const long = h.nameHint("a".repeat(81));
+  assert.equal(long.length, 1);
+  assert.match(long[0], /Long title \(81 characters\)/);
   const near = h.nameHint("a".repeat(200));
-  assert.deepEqual(near, ["200 / 240 bytes"]);
+  assert.equal(near.length, 2);
+  assert.equal(near[1], "200 / 240 bytes");
   const over = h.nameHint("a".repeat(250));
   assert.ok(over.some((l) => /250 \/ 240 bytes/.test(l)));
   assert.ok(over.some((l) => /full title goes at the top of the note/.test(l)));
@@ -75,4 +80,9 @@ test("board warning icon", () => {
   assert.equal(red.color, "red");
   assert.match(red.title, /Click to fix/);
   assert.equal(h.nameChip(h.nameIssues("[Journal] notes")).color, "orange");
+  // length alone gets no icon; length with another issue shows only the other
+  assert.equal(h.nameChip(h.nameIssues("a".repeat(250))), null);
+  const both = h.nameChip(h.nameIssues(`Why? ${"a".repeat(250)}`));
+  assert.equal(both.color, "red");
+  assert.doesNotMatch(both.title, /bytes/);
 });
