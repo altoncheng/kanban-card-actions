@@ -61,15 +61,14 @@ test("form hint", () => {
   const changed = h.nameHint("Why? now");
   assert.match(changed[0], /Saved as "Why？ now"/);
   assert.ok(changed.some((l) => /Windows/.test(l)));
-  assert.equal(h.nameHint("a".repeat(80)), null);
-  const long = h.nameHint("a".repeat(81));
-  assert.equal(long.length, 1);
-  assert.match(long[0], /Long title \(81 characters\)/);
+  assert.equal(h.nameHint("a".repeat(180)), null);
   const near = h.nameHint("a".repeat(200));
-  assert.equal(near.length, 2);
-  assert.equal(near[1], "200 / 240 bytes");
+  assert.equal(near.length, 1);
+  assert.match(near[0], /Long title: 200 of the 240 bytes a file name can hold on every system/);
+  // emoji count as 4 bytes, so 50 of them are near the limit
+  assert.match(h.nameHint("😀".repeat(50))[0], /200 of the 240 bytes/);
   const over = h.nameHint("a".repeat(250));
-  assert.ok(over.some((l) => /250 \/ 240 bytes/.test(l)));
+  assert.equal(over.length, 1); // a cut title gets only the "too long" line
   assert.ok(over.some((l) => /full title goes at the top of the note/.test(l)));
 });
 

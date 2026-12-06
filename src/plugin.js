@@ -122,7 +122,7 @@ function nameChip(allIssues) {
   };
 }
 
-const LONG_TITLE = 80; // characters; past this the form suggests moving details to Notes
+const NEAR_LIMIT = 180; // bytes; past this the form warns the title is nearing the file-name limit
 
 /** The "+ New" form's note under the title, as lines, or null when all is well. */
 function nameHint(rawTitle) {
@@ -134,10 +134,10 @@ function nameHint(rawTitle) {
     lines.push(`Saved as "${name}"`);
     for (const i of nameIssues(title)) if (i.rule !== "length") lines.push(i.text);
   }
-  const chars = [...title].length;
-  if (!cut && chars > LONG_TITLE) lines.push(`Long title (${chars} characters): a short title with the details in Notes reads better on the board.`);
   const bytes = byteLength(title);
-  if (bytes > 180) lines.push(`${bytes} / ${MAX_NAME_BYTES} bytes`);
+  if (!cut && bytes > NEAR_LIMIT) {
+    lines.push(`Long title: ${bytes} of the ${MAX_NAME_BYTES} bytes a file name can hold on every system (accents and emoji count as 2–4). Move details to Notes.`);
+  }
   if (cut) lines.push(`Too long for a file name: saved as "${name}", and the full title goes at the top of the note.`);
   return lines.length ? lines : null;
 }

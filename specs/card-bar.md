@@ -35,9 +35,10 @@ buttons that save at once, like the estimate picker's quick picks.
 - The board's warning icon shows only for characters and other name problems.
   Length alone no longer shows an icon. "Fix name" and the new-card form still
   handle length.
-- The "+ New" form warns past 80 characters: "Long title (N characters): a short
-  title with the details in Notes reads better on the board." The existing
-  byte count (past 180 bytes) and the too-long notice stay.
+- The "+ New" form's length warning is about file-name limits, not style: past
+  180 bytes it says "Long title: N of the 240 bytes a file name can hold on
+  every system … Move details to Notes." (replacing the bare "N / 240 bytes").
+  Past 240 the existing notice says the title will be shortened.
 - The form's name hints use the theme's warning color instead of grey.
 
 ## Non-goals
@@ -50,7 +51,7 @@ buttons that save at once, like the estimate picker's quick picks.
 
 - [x] The bar's items for a card's frontmatter: priority, due, estimate, labels in that order; set ones carry text, color and a tooltip; unset ones are marked unset.
 - [x] The board's name icon ignores length alone; other issues still show it.
-- [x] The form hint adds the long-title line past 80 characters and not at 80 or fewer.
+- [x] The form hint warns about the file-name limit past 180 bytes, not at 180 or fewer, counting bytes (emoji as 4); a title past 240 gets only the shortening notice.
 - [x] The due picker's quick picks give today, tomorrow and seven days from today as dates.
 - [x] (manual) Opening a card note shows the bar; clicking "+ Due", then Tomorrow, sets the due date and the bar shows it without reopening.
 - [x] (manual) A non-card note shows no bar.
