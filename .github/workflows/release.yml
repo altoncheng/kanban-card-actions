@@ -20,7 +20,7 @@ jobs:
         with: { node-version: "22" }
       - run: npm run check   # ends with npm run build, which writes main.js and styles.css
       - name: Release files are the source, unchanged
-        run: cmp src/main.js main.js && cmp src/styles.css styles.css
+        run: tail -n +2 main.js | cmp - src/plugin.js && tail -n +2 styles.css | cmp - src/plugin.css
       - name: Tag must match manifest version
         run: |
           v=$(node -p "require('./manifest.json').version")

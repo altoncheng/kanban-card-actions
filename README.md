@@ -123,7 +123,7 @@ Or by hand: download `main.js`, `manifest.json` and `styles.css` from the latest
 
 ## Development
 
-The plugin source is `src/main.js` and `src/styles.css`. `npm run build` copies them unchanged to the repo root, with no bundling, so the released files are exactly the source and Obsidian's build verification can rebuild and compare them.
+The plugin source is `src/plugin.js` and `src/plugin.css`. `npm run build` writes `main.js` and `styles.css` at the repo root: one "built from" header line, then the source unchanged. There is no bundling, so the released files are the source, and Obsidian's build verification can rebuild and compare them.
 
 ```sh
 npm run check                          # syntax check + tests (Node 20+)
