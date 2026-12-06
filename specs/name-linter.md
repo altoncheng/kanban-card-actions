@@ -1,6 +1,6 @@
 # Spec: card name linter
 
-- **Status:** Agreed
+- **Status:** Verified
 - **Date:** 2026-12-05
 
 ## Why
@@ -61,12 +61,12 @@ The form's fix itself also covers the new rules: `# ^ [ ]` become lookalikes
 
 ## Acceptance criteria
 
-- [ ] Each rule is detected with its level; a clean name has no issues; several issues are all listed.
-- [ ] Byte length counts UTF-8 bytes (an emoji title can be over even when short in characters).
-- [ ] The fix: lookalikes for the forbidden and link characters, trailing dots and spaces dropped, ` card` after a reserved name, and a name over 240 bytes cut with "…" while the full title is returned for the body; a fixed name has no problems.
-- [ ] The form hint text: nothing for a clean short title; the saved name and reasons when it changes; the meter past 180 bytes.
-- [ ] (manual) The warning icon shows on a badly named card on a board, its tooltip lists the reasons, and Fix renames it (and moves a long title into the body).
-- [ ] (manual) The form hint updates while typing.
+- [x] Each rule is detected with its level; a clean name has no issues; several issues are all listed.
+- [x] Byte length counts UTF-8 bytes (an emoji title can be over even when short in characters).
+- [x] The fix: lookalikes for the forbidden and link characters, trailing dots and spaces dropped, ` card` after a reserved name, and a name over 240 bytes cut with "…" while the full title is returned for the body; a fixed name has no problems.
+- [x] The form hint text: nothing for a clean short title; the saved name and reasons when it changes; the meter past 180 bytes.
+- [x] (manual, 2026-12-05 on test cards) The warning icon shows on a badly named card on a board, its tooltip lists the reasons, and Fix renames it (and moves a long title into the body).
+- [x] (manual) The form hint updates while typing.
 
 ## Test mapping
 
