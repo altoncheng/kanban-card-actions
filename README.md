@@ -70,6 +70,8 @@ A board is a `.base` file plus a folder of notes, one note per card. The plugin 
 
 - **Archive / Restore**: one-tap button on each card. Archiving remembers the column (`archived_from`) and the date (`archived_on`); restoring puts the card back.
 - **Archive folders**: an archived card moves into an `Archive` folder next to it, and back out when restored, so old cards stop crowding your file list. Boards don't change, because a base finds cards by `board`, not by folder. On by default; it only moves cards you archive from then on, and the command "Move archived cards into Archive folders" sorts older ones.
+- **Archived button**: in the board's toolbar, next to Labels. It lists the board's archived cards with a search box; open a card, restore it, or mark it Keep. The archive options below are there too, so you don't need the settings tab.
+- **Hide archived cards from search** (off by default): adds the Archive folders to Obsidian's Excluded files, so archived cards leave search, the graph and link suggestions. Bases leave out excluded notes, so the board's own Archive view goes empty; use the Archived button instead.
 - **Delete long-archived cards** (off by default): choose 7 to 365 days and archived cards older than that go to the trash, where you can recover them. Cards in an `Archive/Keep` folder are never deleted; "Keep (never auto-delete)" in an archived card's menu moves one there.
 - **Move to column…**: from the card's right-click menu or the command palette.
 - **Labels**: colored chips and a colored stripe on the card. A **Labels** button in the board's toolbar (also in the card menu and the new-card form) opens Manage labels, where one click picks a label's color.
@@ -84,19 +86,20 @@ A board is a `.base` file plus a folder of notes, one note per card. The plugin 
 
 Every action edits the card's frontmatter; archiving can also move the note, as above.
 
-Want archived cards out of search too? Add the `Archive` folders to **Settings → Files and links → Excluded files**. Bases leave out excluded notes, so the board's Archive view will then be empty; don't exclude a board's main card folder, or its board empties.
+Don't add a board's main card folder to Excluded files yourself: Bases leave out excluded notes, so the board would empty. "Hide archived cards from search" excludes only the Archive folders.
 
 The strip is drawn in the labels row, so a board shows priority, due date and estimate when its Kanban view lists `labels` as a property. The values are read straight from each card's note; the view doesn't need to list them.
 
 ### Commands
 
-Archive, Restore, Move to column…, Toggle a label…, Set priority…, Set due date…, Set estimate…, Set blockers… (each for the open card), Move card up / down / to top / to bottom, Manage label colors…, and Move archived cards into / out of Archive folders. None has a default hotkey.
+Archive, Restore, Move to column…, Toggle a label…, Set priority…, Set due date…, Set estimate…, Set blockers… (each for the open card), Move card up / down / to top / to bottom, Manage label colors…, Show archived cards of current board…, and Move archived cards into / out of Archive folders. None has a default hotkey.
 
 ### Settings
 
 - **Phone drag hold**: how long to hold a card on a phone or tablet before it drags (default 200 ms).
 - **Columns that count as finished**: a blocker in one of these columns no longer counts (default `Done`; Archive always counts).
 - **Move archived cards into an Archive folder**: on by default.
+- **Hide archived cards from search**: off by default. Turning it off removes only the Excluded files entries it added.
 - **Delete archived cards after**: Off (default), or 7 to 365 days. Cards archived before you turn it on count from that day, so nothing old is deleted at once.
 - **Label colors**: the same choice as the Manage labels window.
 

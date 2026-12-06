@@ -16,6 +16,9 @@ every update. This page says what this plugin promises and how you can check.
   frontmatter, creates a note when you add a card, moves archived cards into and out
   of Archive folders, and on desktop renames a card whose file name iOS or Windows
   can't open.
+- Change Obsidian's settings, except Excluded files when you turn on "Hide archived
+  cards from search" (off by default). It adds only Archive folders and, when turned
+  off, removes only the entries it added.
 
 `tests/security.test.js` checks these on every pull request and before every release,
 so a change that breaks one can't merge or ship without the test being changed in
