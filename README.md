@@ -68,7 +68,9 @@ A board is a `.base` file plus a folder of notes, one note per card. The plugin 
 
 ## Features
 
-- **Archive / Restore**: one-tap button on each card. Archiving remembers the column (`archived_from`), restoring puts the card back.
+- **Archive / Restore**: one-tap button on each card. Archiving remembers the column (`archived_from`) and the date (`archived_on`); restoring puts the card back.
+- **Archive folders**: an archived card moves into an `Archive` folder next to it, and back out when restored, so old cards stop crowding your file list. Boards don't change, because a base finds cards by `board`, not by folder. On by default; it only moves cards you archive from then on, and the command "Move archived cards into Archive folders" sorts older ones.
+- **Delete long-archived cards** (off by default): choose 7 to 365 days and archived cards older than that go to the trash, where you can recover them. Cards in an `Archive/Keep` folder are never deleted; "Keep (never auto-delete)" in an archived card's menu moves one there.
 - **Move to column…**: from the card's right-click menu or the command palette.
 - **Labels**: colored chips and a colored stripe on the card. A **Labels** button in the board's toolbar (also in the card menu and the new-card form) opens Manage labels, where one click picks a label's color.
 - **Drag to reorder**: drop a card anywhere in a column and it stays there. Commands (assign hotkeys if you like) move the current card up, down, to the top or to the bottom.
@@ -80,23 +82,27 @@ A board is a `.base` file plus a folder of notes, one note per card. The plugin 
 - **"+ New" form**: title, notes, and optional priority, due date, estimate and labels. It writes the finished card in one go, so sync services don't split it into duplicate notes.
 - **File name fixes**: on desktop, cards named with characters iOS or Windows can't use are renamed to lookalikes.
 
-Every action only edits the card's frontmatter.
+Every action edits the card's frontmatter; archiving can also move the note, as above.
+
+Want archived cards out of search too? Add the `Archive` folders to **Settings → Files and links → Excluded files**. Bases leave out excluded notes, so the board's Archive view will then be empty; don't exclude a board's main card folder, or its board empties.
 
 The strip is drawn in the labels row, so a board shows priority, due date and estimate when its Kanban view lists `labels` as a property. The values are read straight from each card's note; the view doesn't need to list them.
 
 ### Commands
 
-Archive, Restore, Move to column…, Toggle a label…, Set priority…, Set due date…, Set estimate…, Set blockers… (each for the open card), Move card up / down / to top / to bottom, and Manage label colors…. None has a default hotkey.
+Archive, Restore, Move to column…, Toggle a label…, Set priority…, Set due date…, Set estimate…, Set blockers… (each for the open card), Move card up / down / to top / to bottom, Manage label colors…, and Move archived cards into / out of Archive folders. None has a default hotkey.
 
 ### Settings
 
 - **Phone drag hold**: how long to hold a card on a phone or tablet before it drags (default 200 ms).
 - **Columns that count as finished**: a blocker in one of these columns no longer counts (default `Done`; Archive always counts).
+- **Move archived cards into an Archive folder**: on by default.
+- **Delete archived cards after**: Off (default), or 7 to 365 days. Cards archived before you turn it on count from that day, so nothing old is deleted at once.
 - **Label colors**: the same choice as the Manage labels window.
 
 ## Privacy
 
-The plugin works only inside your vault and makes no network requests. To find cards, labels and blockers it reads the frontmatter of your notes through Obsidian's metadata cache, which is why it lists every note's path. It only changes card notes (notes with a `board` property): it edits their frontmatter, creates a note when you add a card, and on desktop renames a card whose file name iOS or Windows can't open.
+The plugin works only inside your vault and makes no network requests. To find cards, labels and blockers it reads the frontmatter of your notes through Obsidian's metadata cache, which is why it lists every note's path. It only changes card notes (notes with a `board` property): it edits their frontmatter, creates a note when you add a card, moves archived cards into and out of Archive folders, and on desktop renames a card whose file name iOS or Windows can't open. It never deletes notes unless you turn on "Delete archived cards after", and then only sends archived cards past your limit to the trash.
 
 Release files are built by GitHub Actions with a signed provenance attestation, so you can check they came from this repo:
 

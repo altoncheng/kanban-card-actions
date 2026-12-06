@@ -25,6 +25,18 @@ const FORBIDDEN = {
   ],
 };
 
+// The one place notes may be deleted: the opt-in "Delete archived cards after"
+// sweep (SECURITY.md). Everything else in main.js is scanned with it cut out.
+const DELETE_FN = "async deleteExpiredCards()";
+
+/** The method's text, from its name to the closing brace at method indent. */
+function method(source, signature) {
+  const start = source.indexOf(signature);
+  if (start < 0) return null;
+  const end = source.indexOf("\n  }\n", start);
+  return end < 0 ? null : source.slice(start, end + 4);
+}
+
 function findings(source) {
   const hits = [];
   for (const [kind, patterns] of Object.entries(FORBIDDEN))
@@ -46,7 +58,17 @@ test("main.js only requires obsidian", () => {
 });
 
 test("main.js has no network, code generation, html injection or file access", () => {
-  assert.deepEqual(findings(js), []);
+  const sweep = method(js, DELETE_FN);
+  assert.ok(sweep, "the delete sweep is where SECURITY.md says");
+  assert.deepEqual(findings(js.replace(sweep, "")), []);
+});
+
+test("the delete sweep only trashes, once, and only when turned on", () => {
+  const sweep = method(js, DELETE_FN);
+  assert.equal(sweep.match(/\btrashFile\b/g).length, 1);
+  assert.match(sweep, /if \(!this\.settings\.deleteAfterDays/);
+  // nothing else of the forbidden list hides in it
+  assert.deepEqual(findings(sweep.replace(/\.fileManager\.trashFile\(/, ".x(")), []);
 });
 
 test("styles.css loads nothing from outside", () => {
@@ -61,6 +83,9 @@ test("the scan catches planted examples", () => {
     "this.app.fileManager.trashFile(f)", 'require("child_process")',
   ];
   for (const line of planted) assert.notDeepEqual(findings(line), [], line);
+  // a delete planted outside the sweep is still caught
+  const planted2 = js.replace("  async placeCard(", "  async placeCard(x) { this.app.fileManager.trashFile(x); }\n  async placeCard2(");
+  assert.notDeepEqual(findings(planted2.replace(method(planted2, DELETE_FN), "")), []);
   assert.deepEqual(requires('require("fs"); require("obsidian")'), ['"fs"', '"obsidian"']);
   assert.deepEqual(remoteCss('@import "x.css"; a { background: url(https://x/y.png) }'), ["@import", "https://x/y.png"]);
   assert.deepEqual(remoteCss('a { mask: url("data:image/svg+xml,x") }'), []);
