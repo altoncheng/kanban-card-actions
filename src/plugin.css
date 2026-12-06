@@ -533,8 +533,66 @@ body.kca-touch-dragging {
 .kca-name-hint {
   margin: calc(-1 * var(--size-4-1)) 0 var(--size-4-2);
   font-size: var(--font-ui-smaller);
-  color: var(--text-muted);
+  color: var(--text-warning);
 }
 .kca-name-hint:empty {
   display: none;
+}
+
+/* Card bar: priority, due, estimate and labels above an open card note. */
+.kca-has-card-bar {
+  display: flex;
+  flex-direction: column;
+}
+.kca-has-card-bar > .markdown-source-view,
+.kca-has-card-bar > .markdown-reading-view {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.kca-card-bar {
+  flex: 0 0 auto;
+  padding: var(--size-4-1) var(--size-4-4);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.kca-card-bar-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-1);
+  max-width: var(--file-line-width);
+  margin: 0 auto;
+}
+.kca-card-bar .kca-bar-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-4-1);
+  height: auto;
+  padding: 2px var(--size-4-2);
+  border-radius: var(--radius-s);
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--font-ui-smaller);
+  color: var(--kca-c, var(--text-normal));
+  cursor: pointer;
+}
+.kca-card-bar .kca-bar-item:hover {
+  background: var(--background-modifier-hover);
+}
+.kca-card-bar .kca-bar-item.is-unset {
+  color: var(--text-faint);
+}
+.kca-card-bar .kca-bar-item.is-unset:hover {
+  color: var(--text-muted);
+}
+.kca-bar-icon {
+  display: inline-flex;
+}
+.kca-bar-icon svg {
+  width: 12px;
+  height: 12px;
+}
+.kca-bar-label {
+  padding: 0 6px;
+  border-radius: var(--radius-s);
+  background: color-mix(in srgb, var(--kca-c) 20%, transparent);
+  color: var(--text-normal);
 }

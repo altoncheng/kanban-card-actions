@@ -61,10 +61,14 @@ test("form hint", () => {
   const changed = h.nameHint("Why? now");
   assert.match(changed[0], /Saved as "Why？ now"/);
   assert.ok(changed.some((l) => /Windows/.test(l)));
+  assert.equal(h.nameHint("a".repeat(180)), null);
   const near = h.nameHint("a".repeat(200));
-  assert.deepEqual(near, ["200 / 240 bytes"]);
+  assert.equal(near.length, 1);
+  assert.match(near[0], /Long title: 200 of the 240 bytes a file name can hold on every system/);
+  // emoji count as 4 bytes, so 50 of them are near the limit
+  assert.match(h.nameHint("😀".repeat(50))[0], /200 of the 240 bytes/);
   const over = h.nameHint("a".repeat(250));
-  assert.ok(over.some((l) => /250 \/ 240 bytes/.test(l)));
+  assert.equal(over.length, 1); // a cut title gets only the "too long" line
   assert.ok(over.some((l) => /full title goes at the top of the note/.test(l)));
 });
 
@@ -75,4 +79,9 @@ test("board warning icon", () => {
   assert.equal(red.color, "red");
   assert.match(red.title, /Click to fix/);
   assert.equal(h.nameChip(h.nameIssues("[Journal] notes")).color, "orange");
+  // length alone gets no icon; length with another issue shows only the other
+  assert.equal(h.nameChip(h.nameIssues("a".repeat(250))), null);
+  const both = h.nameChip(h.nameIssues(`Why? ${"a".repeat(250)}`));
+  assert.equal(both.color, "red");
+  assert.doesNotMatch(both.title, /bytes/);
 });

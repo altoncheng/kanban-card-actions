@@ -81,8 +81,9 @@ A board is a `.base` file plus a folder of notes, one note per card. The plugin 
   - due date is a countdown (`3d`, `today`, `5h`, `2d late`) colored by urgency; hover for the full date;
   - estimate is how long a card should take (`30m`, `2h`, `1h30m`, `1d` = 8h), with a clock.
 - **Dependencies**: "Blocked by…" in the card menu picks the cards (on any board) this one waits on, saved as links in `blocked_by`. A small link icon shows while any of them is unfinished; hover for their names, click to list and open them. Nothing is enforced. A blocker counts as finished in Archive or in the columns named in settings (default `Done`).
+- **Card bar**: an open card note gets a thin bar above it with its priority, due date, estimate and labels. Click one to set or change it with the same quick pickers the board uses; unset ones show a faint "+ Due" and so on. The due-date picker has Today, Tomorrow and Next week buttons. It can be turned off in settings.
 - **"+ New" form**: title, notes, and optional priority, due date, estimate and labels. It writes the finished card in one go, so sync services don't split it into duplicate notes.
-- **Card name checks**: a card's title is its file name, and file names have limits that differ between Windows, Android, iOS and macOS. A small warning icon shows on cards that break one: red for a name some system can't store (`* ? < > " | : \`, a trailing dot or space, a reserved name like `CON`, over 240 bytes), orange for characters that break links to the card (`# ^ [ ]`). Hover for the reasons; click to rename it to a safe name (a shortened title moves to the top of the note). The "+ New" form shows the same reasons as you type. On desktop, cards with characters iOS or Windows can't use are still renamed to lookalikes automatically.
+- **Card name checks**: a card's title is its file name, and file names have limits that differ between Windows, Android, iOS and macOS. A small warning icon shows on cards that break one: red for a name some system can't store (`* ? < > " | : \`, a trailing dot or space, a reserved name like `CON`, over 240 bytes), orange for characters that break links to the card (`# ^ [ ]`). Hover for the reasons; click to rename it to a safe name. Length alone shows no icon. The "+ New" form shows the same reasons as you type, and warns as a title nears the file-name limit (past 180 of 240 bytes) so you can move details to Notes; a title too long for a file name is shortened, with the full title at the top of the note. On desktop, cards with characters iOS or Windows can't use are still renamed to lookalikes automatically.
 
 Every action edits the card's frontmatter; archiving can also move the note, as above.
 
@@ -98,6 +99,7 @@ Archive, Restore, Move to column…, Toggle a label…, Set priority…, Set due
 
 - **Phone drag hold**: how long to hold a card on a phone or tablet before it drags (default 200 ms).
 - **Columns that count as finished**: a blocker in one of these columns no longer counts (default `Done`; Archive always counts).
+- **Show the card bar in card notes**: on by default.
 - **Move archived cards into an Archive folder**: on by default.
 - **Hide archived cards from search**: off by default. Turning it off removes only the Excluded files entries it added.
 - **Delete archived cards after**: Off (default), or 7 to 365 days. Cards archived before you turn it on count from that day, so nothing old is deleted at once.
@@ -126,7 +128,7 @@ Or by hand: download `main.js`, `manifest.json` and `styles.css` from the latest
 The plugin source is `src/plugin.js` and `src/plugin.css`. `npm run build` writes `main.js` and `styles.css` at the repo root: one "built from" header line, then the source unchanged. There is no bundling, so the released files are the source, and Obsidian's build verification can rebuild and compare them.
 
 ```sh
-npm run check                          # syntax check + tests (Node 20+)
+npm run check                          # syntax check, tests and build (Node 20+)
 npm run deploy -- "/path/to/vault"     # copy into the vault's plugin folder(s)
 ```
 
