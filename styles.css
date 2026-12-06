@@ -494,3 +494,21 @@ body.kca-touch-dragging {
   color: var(--text-muted);
   margin-inline-start: 1.2em;
 }
+
+/* ---------- Archived panel ---------- */
+.kca-archived .kca-archived-search { width: 100%; margin: 8px 0 4px; }
+.kca-archived-note { font-size: var(--font-ui-small); color: var(--text-muted); margin: 4px 0; }
+.kca-archived-note button { margin-left: 4px; }
+.kca-archived-list { max-height: 50vh; overflow-y: auto; }
+.kca-archived-row {
+  display: flex; align-items: center; gap: 6px;
+  padding: 4px 0; border-bottom: 1px solid var(--background-modifier-border);
+}
+.kca-archived-name {
+  flex: 1; min-width: 0; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.kca-archived-name:hover { text-decoration: underline; }
+.kca-archived-meta { display: flex; gap: 6px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.kca-archived-kept { color: var(--color-green); }
+.kca-archived-empty { color: var(--text-muted); padding: 8px 0; }

@@ -416,10 +416,10 @@ const KEEP_DIR = "Keep";
 const ARCHIVED_ON = "archived_on";
 const DELETE_CHOICES = [0, 7, 14, 30, 60, 90, 180, 365]; // 0 = off
 const DEFAULTS = { labelColors: {}, touchHoldMs: DEFAULT_HOLD, finishedColumns: "Done",
-  archiveFolder: true, deleteAfterDays: 0, deleteSince: null };
+  archiveFolder: true, deleteAfterDays: 0, deleteSince: null, hideArchive: false, hiddenFilters: [] };
 
 /** Saved settings over the defaults, so a setting added later starts at its default. */
-const withDefaults = (saved) => Object.assign({}, DEFAULTS, { labelColors: {} }, saved ?? {});
+const withDefaults = (saved) => Object.assign({}, DEFAULTS, { labelColors: {}, hiddenFilters: [] }, saved ?? {});
 
 const splitPath = (path) => {
   const parts = path.split("/");
@@ -467,6 +467,43 @@ function isExpired({ fm, path, days, since, today }) {
   if (statusText(fm.status) !== ARCHIVE || placeOf(path) === "keep") return false;
   const from = parseDay(fm[ARCHIVED_ON]) ?? parseDay(since);
   return from ? calendarDays(from, today) > days : false;
+}
+
+/* ---------- hiding Archive folders (Obsidian's Excluded files) ---------- */
+/** One `<home>/Archive/` entry per home that has cards in an Archive or Keep folder. */
+function archiveFoldersToHide(paths) {
+  const folders = new Set();
+  for (const path of paths) {
+    if (placeOf(path) === "home") continue;
+    const home = homeFolder(path);
+    folders.add(`${home ? `${home}/` : ""}${ARCHIVE_DIR}/`);
+  }
+  return [...folders].sort();
+}
+/** Add folders to the excluded list; `ours` records which entries the plugin added,
+ * so turning hiding off never removes one the user added by hand. */
+function addFilters(existing, ours, folders) {
+  const filters = [...(existing ?? [])];
+  const mine = [...ours];
+  for (const f of folders) {
+    if (filters.includes(f)) continue;
+    filters.push(f);
+    mine.push(f);
+  }
+  return { filters, ours: mine };
+}
+const removeFilters = (existing, ours) => (existing ?? []).filter((f) => !ours.includes(f));
+
+/** The Archived panel's rows: this board's archived cards matching `query`,
+ * newest first (archived_on, else the note's modified time). */
+function archivedList(cards, board, query) {
+  const q = query.trim().toLowerCase();
+  return cards
+    .filter((c) => c.board === board && statusText(c.status) === ARCHIVE)
+    .map((c) => ({ ...c, name: splitPath(c.path).name.replace(/\.md$/, ""), kept: placeOf(c.path) === "keep",
+      when: parseDay(c.archived_on)?.getTime() ?? c.mtime }))
+    .filter((c) => !q || c.name.toLowerCase().includes(q))
+    .sort((a, b) => b.when - a.when);
 }
 
 /** `archived_on` follows the card into and out of Archive. */
@@ -878,6 +915,108 @@ class ConfirmModal extends Modal {
   }
 }
 
+/** A board's archived cards, with the archive options, from the toolbar's
+ * "Archived" button. It lists cards straight from the metadata cache, so it still
+ * works when the Archive folders are excluded and the base's Archive view is empty. */
+class ArchivedModal extends Modal {
+  constructor(plugin, board) {
+    super(plugin.app);
+    this.plugin = plugin;
+    this.board = board;
+    this.query = "";
+  }
+  onOpen() {
+    this.titleEl.setText(`Archived · ${this.board}`);
+    this.modalEl.addClass("kca-archived");
+    const el = this.contentEl;
+    this.optionsEl = el.createDiv("kca-archived-options");
+    this.paintOptions();
+    const search = el.createEl("input", { type: "search", cls: "kca-archived-search", attr: { placeholder: "Search archived cards…" } });
+    search.addEventListener("input", () => { this.query = search.value; this.paintList(); });
+    this.noteEl = el.createDiv("kca-archived-note");
+    this.listEl = el.createDiv("kca-archived-list");
+    this.paintList();
+    // restores, keeps and deletes elsewhere show up while the panel is open
+    const soon = () => {
+      window.clearTimeout(this.timer);
+      this.timer = window.setTimeout(() => this.paintList(), 200);
+    };
+    this.cacheRef = this.app.metadataCache.on("changed", soon);
+    this.vaultRefs = ["rename", "delete", "create"].map((ev) => this.app.vault.on(ev, soon));
+    window.setTimeout(() => search.focus(), 0);
+  }
+  paintOptions() {
+    const el = this.optionsEl;
+    const p = this.plugin;
+    el.empty();
+    new Setting(el).setName("Archive folder").setDesc("Move archived cards into an Archive folder next to them.")
+      .addToggle((t) => t.setValue(p.settings.archiveFolder).onChange(async (v) => {
+        p.settings.archiveFolder = v;
+        await p.saveData(p.settings);
+      }));
+    if (p.canHide()) {
+      new Setting(el).setName("Hide archived cards from search")
+        .setDesc("Adds the Archive folders to Excluded files, so archived cards leave search and the graph. The board's Archive view will be empty: find and restore them here.")
+        .addToggle((t) => t.setValue(p.settings.hideArchive).onChange((v) => p.setHideArchive(v)));
+    }
+    new Setting(el).setName("Delete archived cards after")
+      .setDesc("Off unless you choose. Old archived cards go to the trash; cards marked Keep never do.")
+      .addDropdown((dd) => p.deleteDropdown(dd));
+  }
+  paintList() {
+    const p = this.plugin;
+    const byPath = new Map();
+    const cards = [];
+    for (const f of this.app.vault.getMarkdownFiles()) {
+      const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
+      if (fm?.board !== this.board) continue;
+      byPath.set(f.path, f);
+      cards.push({ path: f.path, board: fm.board, status: fm.status, archived_on: fm[ARCHIVED_ON], mtime: f.stat.mtime });
+    }
+    this.noteEl.empty();
+    const loose = cards.filter((c) => statusText(c.status) === ARCHIVE && placeOf(c.path) === "home").length;
+    if (loose && p.settings.archiveFolder) {
+      this.noteEl.createSpan({ text: `${loose} archived ${loose === 1 ? "card isn't" : "cards aren't"} in the Archive folder yet. ` });
+      this.noteEl.createEl("button", { text: `Move ${loose}` })
+        .addEventListener("click", () => p.bulkPlace("in", this.board));
+    }
+    const rows = archivedList(cards, this.board, this.query);
+    this.listEl.empty();
+    if (!rows.length) {
+      this.listEl.createDiv({ cls: "kca-archived-empty", text: this.query ? "No archived cards match." : "No archived cards on this board." });
+      return;
+    }
+    const LIMIT = 200;
+    for (const r of rows.slice(0, LIMIT)) {
+      const file = byPath.get(r.path);
+      const row = this.listEl.createDiv("kca-archived-row");
+      const name = row.createDiv({ cls: "kca-archived-name", text: r.name, attr: { "aria-label": "Open card" } });
+      name.addEventListener("click", () => {
+        this.close();
+        void this.app.workspace.getLeaf(false).openFile(file);
+      });
+      const meta = row.createDiv("kca-archived-meta");
+      if (r.kept) meta.createSpan({ cls: "kca-archived-kept", text: "Kept" });
+      if (parseDay(r.archived_on)) meta.createSpan({ text: String(r.archived_on) });
+      const button = (icon, label, act) => {
+        const b = row.createDiv({ cls: "clickable-icon", attr: { "aria-label": label, role: "button", tabIndex: 0 } });
+        setIcon(b, icon);
+        b.addEventListener("click", () => void act());
+      };
+      button(r.kept ? "lucide-shield-off" : "lucide-shield", r.kept ? "Unkeep (allow auto-delete)" : "Keep (never auto-delete)",
+        () => p.placeCard(file, r.kept ? "archive" : "keep"));
+      button("lucide-rotate-ccw", "Restore", () => p.restore(file));
+    }
+    if (rows.length > LIMIT) this.listEl.createDiv({ cls: "kca-archived-empty", text: `Showing ${LIMIT} of ${rows.length}. Search to narrow.` });
+  }
+  onClose() {
+    window.clearTimeout(this.timer);
+    this.app.metadataCache.offref(this.cacheRef);
+    this.vaultRefs?.forEach((ref) => this.app.vault.offref(ref));
+    this.contentEl.empty();
+  }
+}
+
 class LabelSettings extends PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
@@ -915,13 +1054,12 @@ class LabelSettings extends PluginSettingTab {
       }));
     new Setting(containerEl).setName("Delete archived cards after")
       .setDesc("Off unless you choose a time. Archived cards older than this go to the trash (your \"Deleted files\" setting), so they can be recovered. Cards in an Archive/Keep folder are never deleted: use \"Keep (never auto-delete)\" in an archived card's menu, or move the note there yourself. Cards archived before you turn this on count from the day you turn it on.")
-      .addDropdown((dd) => {
-        for (const d of DELETE_CHOICES) dd.addOption(String(d), d ? `${d} days` : "Off");
-        dd.setValue(String(this.plugin.settings.deleteAfterDays));
-        dd.onChange((v) => this.plugin.setDeleteAfter(Number(v), (ok) => {
-          if (!ok) dd.setValue(String(this.plugin.settings.deleteAfterDays));
-        }));
-      });
+      .addDropdown((dd) => this.plugin.deleteDropdown(dd));
+    if (this.plugin.canHide()) {
+      new Setting(containerEl).setName("Hide archived cards from search")
+        .setDesc("Adds the Archive folders to Files and links → Excluded files, so archived cards leave search, the graph and link suggestions. Bases leave out excluded notes, so a board's Archive view will be empty: use the board's \"Archived\" button to find and restore them. Turning this off removes only the entries it added.")
+        .addToggle((t) => t.setValue(this.plugin.settings.hideArchive).onChange((v) => this.plugin.setHideArchive(v)));
+    }
     new Setting(containerEl).setName("Label colors").setHeading();
     containerEl.createEl("p", { text: "Colors for card labels. \"Auto\" picks a stable color from the label's name." });
     const labels = this.plugin.allLabels();
@@ -1019,6 +1157,12 @@ module.exports = class KanbanCardActions extends Plugin {
     this.addCommand({ id: "blockers-card", name: "Set blockers for current card…",
       checkCallback: onActiveCard((f) => this.chooseBlocker(f)) });
 
+    this.addCommand({ id: "archived-cards", name: "Show archived cards of current board…", checkCallback: (checking) => {
+      const board = this.cardInfo(this.app.workspace.getActiveFile())?.board;
+      if (!board) return false;
+      if (!checking) new ArchivedModal(this, board).open();
+      return true;
+    } });
     this.addCommand({ id: "archive-folders-in", name: "Move archived cards into Archive folders",
       callback: () => this.bulkPlace("in") });
     this.addCommand({ id: "archive-folders-out", name: "Move archived cards out of Archive folders",
@@ -1088,7 +1232,7 @@ module.exports = class KanbanCardActions extends Plugin {
       doc.querySelectorAll(".kca-card-btn").forEach((el) => el.remove());
       doc.querySelectorAll(".kca-labeled").forEach((el) => el.removeClass("kca-labeled"));
       doc.querySelectorAll(".kca-chip").forEach((el) => el.removeClass("kca-chip"));
-      doc.querySelectorAll(".kca-meta, .kca-labels-menu").forEach((el) => el.remove());
+      doc.querySelectorAll(".kca-meta, .kca-labels-menu, .kca-archived-menu").forEach((el) => el.remove());
       doc.querySelectorAll(".kca-has-meta").forEach((el) => el.removeClass("kca-has-meta"));
     }
     this.hooks?.detachAll(); // observers and document listeners, in every window
@@ -1165,6 +1309,7 @@ module.exports = class KanbanCardActions extends Plugin {
     const existing = toolbar.querySelector(".kca-labels-menu");
     if (existing?.dataset.base === path || toolbar.dataset.kcaChecking === path) return;
     existing?.remove();
+    toolbar.querySelectorAll(".kca-archived-menu").forEach((el) => el.remove());
     if (!path) return;
     toolbar.dataset.kcaChecking = path;
     try {
@@ -1181,9 +1326,18 @@ module.exports = class KanbanCardActions extends Plugin {
       btn.addEventListener("keydown", (e) => {
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void open(); }
       });
+      const archived = createDiv("bases-toolbar-item kca-archived-menu");
+      const abtn = archived.createDiv({ cls: "text-icon-button tappable", attr: { tabIndex: 0, role: "button", "aria-label": "Archived cards" } });
+      setIcon(abtn.createSpan("text-button-icon"), "lucide-archive");
+      abtn.createSpan({ cls: "text-button-label", text: "Archived" });
+      const openArchived = async () => new ArchivedModal(this, await this.boardForElement(toolbar) ?? board).open();
+      abtn.addEventListener("click", () => void openArchived());
+      abtn.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void openArchived(); }
+      });
       const sort = toolbar.querySelector(".bases-toolbar-sort-menu");
-      if (sort) sort.before(item);
-      else toolbar.appendChild(item);
+      if (sort) sort.before(item, archived);
+      else toolbar.append(item, archived);
     } finally {
       if (toolbar.dataset.kcaChecking === path) delete toolbar.dataset.kcaChecking;
     }
@@ -1670,6 +1824,7 @@ module.exports = class KanbanCardActions extends Plugin {
     try {
       if (dir && !folder) await this.app.vault.createFolder(dir);
       await this.app.fileManager.renameFile(file, target);
+      if (place !== "home" && this.settings.hideArchive) await this.setHideArchive(true);
       return true;
     } catch (e) {
       console.error("Kanban Card Actions: move failed", file.path, target, e);
@@ -1680,10 +1835,10 @@ module.exports = class KanbanCardActions extends Plugin {
 
   /** "in": archived cards still in their home folder go to Archive.
    * "out": cards in Archive or Keep folders go home. Asks first. */
-  bulkPlace(dir) {
+  bulkPlace(dir, board = null) {
     const files = this.app.vault.getMarkdownFiles().filter((f) => {
       const card = this.cardInfo(f);
-      if (!card) return false;
+      if (!card || (board && card.board !== board)) return false;
       return dir === "in" ? statusText(card.status) === ARCHIVE && placeOf(f.path) === "home" : placeOf(f.path) !== "home";
     });
     if (!files.length) return new Notice(dir === "in" ? "Every archived card is already in an Archive folder." : "No cards are in Archive folders.");
@@ -2062,6 +2217,39 @@ module.exports = class KanbanCardActions extends Plugin {
     body.addClass("kca-dragging");
   }
 
+  /** The "Delete archived cards after" dropdown, for the settings tab and the panel. */
+  deleteDropdown(dd) {
+    for (const d of DELETE_CHOICES) dd.addOption(String(d), d ? `${d} days` : "Off");
+    dd.setValue(String(this.settings.deleteAfterDays));
+    dd.onChange((v) => this.setDeleteAfter(Number(v), (ok) => {
+      if (!ok) dd.setValue(String(this.settings.deleteAfterDays));
+    }));
+  }
+
+  /** Obsidian has no public API for Excluded files; these are what it uses itself. */
+  canHide() {
+    return typeof this.app.vault.getConfig === "function" && typeof this.app.vault.setConfig === "function";
+  }
+
+  /** On: every Archive folder that holds cards goes into Excluded files (and later
+   * ones as they are made). Off: removes exactly the entries the plugin added. */
+  async setHideArchive(on) {
+    if (!this.canHide()) return;
+    const vault = this.app.vault;
+    const current = vault.getConfig("userIgnoreFilters");
+    if (on) {
+      const paths = vault.getMarkdownFiles().filter((f) => this.cardInfo(f)).map((f) => f.path);
+      const next = addFilters(current, this.settings.hiddenFilters, archiveFoldersToHide(paths));
+      if (next.filters.length !== (current ?? []).length) vault.setConfig("userIgnoreFilters", next.filters);
+      this.settings.hiddenFilters = next.ours;
+    } else {
+      vault.setConfig("userIgnoreFilters", removeFilters(current, this.settings.hiddenFilters));
+      this.settings.hiddenFilters = [];
+    }
+    this.settings.hideArchive = on;
+    await this.saveData(this.settings);
+  }
+
   async finishDrop(drag) {
     const file = await drag.file;
     const card = file ? this.cardInfo(file) : null;
@@ -2167,4 +2355,5 @@ module.exports.helpers = {
   blockerLinks, toggleBlocker, finishedColumns, isFinished, blockerChip,
   windowHooks, isElement,
   homeFolder, placeOf, cardPath, uniquePath, withDefaults, isExpired, dateStamp, stampArchived,
+  archiveFoldersToHide, addFilters, removeFilters, archivedList,
 };
