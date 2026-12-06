@@ -14,7 +14,8 @@ every update. This page says what this plugin promises and how you can check.
   delete, which follows your "Deleted files" setting. It never deletes permanently.
 - Change notes other than cards (notes with a `board` property). On cards it edits
   frontmatter, creates a note when you add a card, moves archived cards into and out
-  of Archive folders, and on desktop renames a card whose file name iOS or Windows
+  of Archive folders, renames a card when you choose "Fix name" on its warning icon,
+  and on desktop renames a card whose file name iOS or Windows
   can't open.
 - Change Obsidian's settings, except Excluded files when you turn on "Hide archived
   cards from search" (off by default). It adds only Archive folders and, when turned

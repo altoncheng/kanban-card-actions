@@ -512,3 +512,29 @@ body.kca-touch-dragging {
 .kca-archived-meta { display: flex; gap: 6px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .kca-archived-kept { color: var(--color-green); }
 .kca-archived-empty { color: var(--text-muted); padding: 8px 0; }
+
+/* Card name warning: the file name breaks a rule on some system (red) or can break
+   links (orange). Click to fix. Lucide "triangle-alert". */
+.kca-meta-name {
+  padding: 0;
+  cursor: pointer;
+}
+.kca-meta-name::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* "+ New" form: why the file name will differ from the title */
+.kca-name-hint {
+  margin: calc(-1 * var(--size-4-1)) 0 var(--size-4-2);
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+.kca-name-hint:empty {
+  display: none;
+}
