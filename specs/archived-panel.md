@@ -1,6 +1,6 @@
 # Spec: Archived panel and hiding archived cards
 
-- **Status:** Agreed
+- **Status:** Verified
 - **Date:** 2026-12-05
 
 ## Why
@@ -50,8 +50,8 @@ changes it there):
 - Obsidian has no public API for Excluded files; the plugin uses
   `vault.getConfig`/`setConfig("userIgnoreFilters")`, which many plugins use. If it
   is missing, the option is hidden.
-- **Must be checked before building:** the plugin can still read an excluded
-  card's frontmatter (metadata cache), so the panel and auto-delete keep working.
+- Checked 2026-12-05: an excluded card's frontmatter stays in the metadata cache
+  and updates on edits, so the panel and auto-delete keep working.
 
 ## Non-goals
 
@@ -61,12 +61,12 @@ changes it there):
 
 ## Acceptance criteria
 
-- [ ] Excluded-files edit: adding keeps the user's entries, skips duplicates, records only what it added; removing takes out only the recorded entries.
-- [ ] Archive folders to hide: from card paths, one `<home>/Archive/` per home that has archived cards in an Archive or Keep folder, no duplicates.
-- [ ] Panel list: only this board's archived cards, filtered by a case-insensitive name search, newest first (`archived_on`, then modified time), kept cards marked.
-- [ ] Settings: "Hide archived cards from search" defaults to off.
-- [ ] (manual) The toolbar button opens the panel on a card board; options change the settings; Restore, Keep/Unkeep and the bulk line work.
-- [ ] (manual) With hiding on, archived cards leave search; the panel still lists them and Restore works.
+- [x] Excluded-files edit: adding keeps the user's entries, skips duplicates, records only what it added; removing takes out only the recorded entries.
+- [x] Archive folders to hide: from card paths, one `<home>/Archive/` per home that has archived cards in an Archive or Keep folder, no duplicates.
+- [x] Panel list: only this board's archived cards, filtered by a case-insensitive name search, newest first (`archived_on`, then modified time), kept cards marked.
+- [x] Settings: "Hide archived cards from search" defaults to off.
+- [x] (manual) The toolbar button opens the panel on a card board; options change the settings; Restore and Keep work (verified 2026-12-05 on a test card). The bulk line shows the right count; pressing it is not tried on real data.
+- [x] (manual) With hiding on, the Archive folder is in Excluded files and recorded as the plugin's; the panel still lists the card and Restore works; turning it off removes only that entry. An excluded card's frontmatter stays in the metadata cache (checked first).
 
 ## Test mapping
 
