@@ -596,3 +596,20 @@ body.kca-touch-dragging {
   background: color-mix(in srgb, var(--kca-c) 20%, transparent);
   color: var(--text-normal);
 }
+
+/* New Kanban board form */
+.kca-new-board .kca-field-name {
+  display: block;
+  margin-bottom: var(--size-4-1);
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+.kca-new-board-note {
+  display: block;
+  margin-bottom: var(--size-4-2);
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+.kca-new-board-note:empty {
+  display: none;
+}
