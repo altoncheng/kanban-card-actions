@@ -12,7 +12,7 @@ hostile change can't merge without someone noticing.
 
 ## What
 
-- A test scans the shipped files (`main.js`, `styles.css`) and fails on anything
+- A test scans the shipped files (`src/main.js`, `src/styles.css`, which the build copies unchanged) and fails on anything
   that could reach the network, run generated code, load another module, touch files
   outside Obsidian's vault API, delete notes, or inject HTML.
 - `SECURITY.md` lists those promises and says how to report a problem privately.

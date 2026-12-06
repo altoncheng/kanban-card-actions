@@ -1,5 +1,5 @@
 "use strict";
-// Holds main.js and styles.css to the promises in SECURITY.md. If one of these fails,
+// Holds src/main.js and src/styles.css (copied as-is into the release) to the promises in SECURITY.md. If one of these fails,
 // don't loosen the pattern: talk it through in the PR first (see AGENTS.md).
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -7,8 +7,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const root = path.join(__dirname, "..");
-const js = fs.readFileSync(path.join(root, "main.js"), "utf8");
-const css = fs.readFileSync(path.join(root, "styles.css"), "utf8");
+const js = fs.readFileSync(path.join(root, "src", "main.js"), "utf8");
+const css = fs.readFileSync(path.join(root, "src", "styles.css"), "utf8");
 
 const FORBIDDEN = {
   network: [

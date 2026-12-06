@@ -27,7 +27,7 @@ plain sight. The delete call is allowed in exactly one function, the opt-in swee
 
 ## Checking an update
 
-- There is no build step: the `main.js` you install is the same file as in the repo.
+- There is no bundling: the `main.js` you install is `src/main.js` from the repo, copied byte for byte (the release workflow checks this).
 - Every release's notes link the full code diff from the previous release.
 - Release files are built by GitHub Actions and signed. Check a downloaded file with:
 
