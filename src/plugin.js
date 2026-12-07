@@ -212,7 +212,7 @@ module.exports.helpers = {
   priorityColor, applyPriority,
   parseDue, countdown, dueValue, applyDue,
   parseEstimate, formatEstimate, applyEstimate, metaChips,
-  newCardYaml, swatchChoice, movedPastSlop, edgeScroll,
+  newCardYaml, swatchChoice, renameInList, labelUseSummary, movedPastSlop, edgeScroll,
   blockerLinks, toggleBlocker, finishedColumns, isFinished, blockerChip,
   windowHooks, isElement,
   homeFolder, placeOf, cardPath, uniquePath, withDefaults, isExpired, dateStamp, stampArchived,

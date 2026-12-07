@@ -38,6 +38,19 @@ marked with a dashed ring and the word "auto". Colors are the same setting the
 settings tab edits, so a label's color applies on every board, and cards repaint
 at once.
 
+**Renaming a label (1.17.0).** A pencil beside each label opens a name field. Before
+saving it says where the change lands ("2 cards on this board, 1 card on other
+boards, 1 repeat"). Rename changes the label on every card and every repeat note
+in the vault, since labels and their colors are shared across boards; repeats are
+included so new copies don't bring the old name back. The color moves to the new
+name unless the new name already has one. Typing the name of another label merges
+the two: the hint says so, the other label's spelling is used, and a card with both
+keeps one. A case-only change ("work" → "Work") is a rename. A note that can't be
+written keeps the old name and the old color stays for it; the notice counts the
+failures.
+
+- [x] (manual) Rename a label: cards and the repeat note change, the color follows, the panel repaints. Merge into another label: one label per card, the existing spelling kept. (2026-12-07, desktop.)
+
 Opens from: a **Labels** button in the board's toolbar, just before Sort (1.7.0;
 only on card boards, styled like the toolbar's own buttons); the palette button in
 the new-card form; "Manage labels…" in a card's right-click menu; and the command

@@ -38,3 +38,20 @@ test("swatch click sets or clears", () => {
   assert.equal(h.swatchChoice("green", "blue"), "blue");
   assert.equal(h.swatchChoice("green", "green"), null);
 });
+
+test("renaming a label in a card's list", () => {
+  assert.deepEqual(h.renameInList(["Work", "Home"], "work", "Job"), ["Job", "Home"]);
+  assert.deepEqual(h.renameInList("Work", "Work", "Job"), ["Job"]); // a single label typed as text
+  assert.deepEqual(h.renameInList(["Work", "Home"], "Home", "work"), ["Work"]); // merge: no doubles
+  assert.deepEqual(h.renameInList(["work"], "work", "Work"), ["Work"]); // case-only rename
+  assert.deepEqual(h.renameInList(["Home"], "Work", "Job"), ["Home"]);
+  assert.deepEqual(h.renameInList(undefined, "Work", "Job"), []);
+});
+
+test("where a label is used", () => {
+  const uses = [{ board: "A" }, { board: "A" }, { board: "B" }, { board: "A", repeat: true }];
+  assert.equal(h.labelUseSummary(uses, "A").text, "2 cards on this board, 1 card on other boards, 1 repeat");
+  assert.equal(h.labelUseSummary(uses.slice(0, 2), "A").text, "2 cards on this board");
+  assert.equal(h.labelUseSummary(uses, null).text, "3 cards, 1 repeat");
+  assert.equal(h.labelUseSummary([], "A").text, "0 cards on this board");
+});
