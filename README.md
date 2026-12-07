@@ -76,7 +76,8 @@ Everything after `status` is optional.
 ## Features
 
 - **New Kanban board**: a short form (name, columns, folder) makes a board that shows only its own cards. See [Make a board](#make-a-board).
-- **Archive / Restore**: one-tap button on each card. Archiving remembers the column (`archived_from`) and the date (`archived_on`); restoring puts the card back.
+- **Archive / Restore**: one-tap button on each card. Archiving remembers the column (`archived_from`) and the date (`archived_on`); restoring puts the card back. Each archive shows **Undo** for 5 seconds, which puts the card back exactly where it was.
+- **Celebrations** (on by default): a little confetti when you archive a card that's been on the board 90 days or more (adjustable), and a soft sweep across the board when you archive five cards within a minute. CSS only, about a second, and skipped when your system's Reduce motion setting is on.
 - **Archive folders**: an archived card moves into an `Archive` folder next to it, and back out when restored, so old cards stop crowding your file list. Boards don't change, because a base finds cards by `board`, not by folder. On by default; it only moves cards you archive from then on, and the command "Move archived cards into Archive folders" sorts older ones.
 - **Archived button**: in the board's toolbar, next to Labels. It lists the board's archived cards with a search box; open a card, restore it, or mark it Keep. The archive options below are there too, so you don't need the settings tab.
 - **Hide archived cards from search** (off by default): adds the Archive folders to Obsidian's Excluded files, so archived cards leave search, the graph and link suggestions. Bases leave out excluded notes, so the board's own Archive view goes empty; use the Archived button instead.
@@ -110,6 +111,7 @@ New Kanban board…, Archive, Restore, Move to column…, Toggle a label…, Set
 - **Phone drag hold**: how long to hold a card on a phone or tablet before it drags (default 200 ms).
 - **Columns that count as finished**: a blocker in one of these columns no longer counts (default `Done`; Archive always counts).
 - **Show the card bar in card notes**: on by default.
+- **Celebrations**: on by default. **Confetti for cards older than**: 90 days (30 to 365).
 - **Record card history**: on by default. Off stops new entries; nothing is removed.
 - **Make repeat copies on this device**: on by default. Turn it off on all but one device if your sync is slow and copies come out twice.
 - **Move archived cards into an Archive folder**: on by default.

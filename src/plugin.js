@@ -595,7 +595,7 @@ const ARCHIVED_ON = "archived_on";
 const DELETE_CHOICES = [0, 7, 14, 30, 60, 90, 180, 365]; // 0 = off
 const DEFAULTS = { labelColors: {}, touchHoldMs: DEFAULT_HOLD, finishedColumns: "Done",
   archiveFolder: true, deleteAfterDays: 0, deleteSince: null, hideArchive: false, hiddenFilters: [],
-  cardBar: true, recordHistory: true, repeatCopies: true };
+  cardBar: true, recordHistory: true, repeatCopies: true, celebrate: true, confettiDays: 90 };
 
 /** Saved settings over the defaults, so a setting added later starts at its default. */
 const withDefaults = (saved) => Object.assign({}, DEFAULTS, { labelColors: {}, hiddenFilters: [] }, saved ?? {});
@@ -959,6 +959,45 @@ function parseHabitList(text) {
     if (item && repeat) out.push({ title: item[1], repeat });
   }
   return out;
+}
+
+/* ---------- undo archive, celebrations ---------- */
+const UNDO_MS = 5000;
+const STREAK_COUNT = 5;
+const STREAK_MS = 60 * 1000;
+const CONFETTI_CHOICES = [30, 60, 90, 180, 365];
+
+/** What an archive changes, so Undo can put it back. */
+function archiveSnapshot(fm) {
+  const pick = (k) => (fm[k] === undefined ? undefined : fm[k]);
+  return { status: pick("status"), position: pick("position"), archived_from: pick("archived_from"), [ARCHIVED_ON]: pick(ARCHIVED_ON) };
+}
+
+/** Inside a frontmatter write: the card as it was before the archive. */
+function restoreSnapshot(fm, snap) {
+  for (const [k, v] of Object.entries(snap)) {
+    if (v === undefined) delete fm[k];
+    else fm[k] = v;
+  }
+}
+
+/** Days since the card was made: `created`, else its first history line, else the file date. */
+function cardAgeDays(fm, fileCtime, now = new Date()) {
+  let made = null;
+  const c = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(String(fm?.[CREATED] ?? ""));
+  if (c) made = new Date(Number(c[1]), Number(c[2]) - 1, Number(c[3]), Number(c[4] ?? 0), Number(c[5] ?? 0));
+  else if (fm?.[CREATED] == null) {
+    const first = (Array.isArray(fm?.[HISTORY]) ? fm[HISTORY] : []).map(parseHistoryLine).find(Boolean);
+    if (first) made = first.when;
+    else if (fileCtime) made = new Date(fileCtime);
+  }
+  return made ? (now - made) / 86400000 : null;
+}
+
+/** Archive times within the last minute, plus whether this one is the fifth. */
+function archiveStreak(times, now = new Date()) {
+  const recent = [...times, now].filter((t) => now - t < STREAK_MS);
+  return recent.length >= STREAK_COUNT ? { fire: true, times: [] } : { fire: false, times: recent };
 }
 
 /** A label's color after a swatch click: that color, or automatic (null) when it
@@ -1797,6 +1836,20 @@ class LabelSettings extends PluginSettingTab {
         await this.plugin.saveData(this.plugin.settings);
         this.plugin.refreshCardBars();
       }));
+    new Setting(containerEl).setName("Celebrations")
+      .setDesc("A little confetti when you archive a card that's been on the board a long time, and a sweep across the board when you archive five cards within a minute. Skipped when your system's Reduce motion setting is on.")
+      .addToggle((t) => t.setValue(this.plugin.settings.celebrate).onChange(async (v) => {
+        this.plugin.settings.celebrate = v;
+        await this.plugin.saveData(this.plugin.settings);
+      }));
+    new Setting(containerEl).setName("Confetti for cards older than")
+      .addDropdown((dd) => {
+        for (const d of CONFETTI_CHOICES) dd.addOption(String(d), `${d} days`);
+        dd.setValue(String(this.plugin.settings.confettiDays)).onChange(async (v) => {
+          this.plugin.settings.confettiDays = Number(v);
+          await this.plugin.saveData(this.plugin.settings);
+        });
+      });
     new Setting(containerEl).setName("Record card history")
       .setDesc("Each card keeps when it was made (created), when it last changed column (moved_on), and its last 20 column changes (history). Turning this off stops new entries and removes nothing.")
       .addToggle((t) => t.setValue(this.plugin.settings.recordHistory).onChange(async (v) => {
@@ -2027,7 +2080,7 @@ module.exports = class KanbanCardActions extends Plugin {
       doc.querySelectorAll(".kca-chip").forEach((el) => el.removeClass("kca-chip"));
       doc.querySelectorAll(".kca-meta, .kca-labels-menu, .kca-archived-menu, .kca-repeats-menu").forEach((el) => el.remove());
       doc.querySelectorAll(".kca-has-meta").forEach((el) => el.removeClass("kca-has-meta"));
-      doc.querySelectorAll(".kca-card-bar").forEach((el) => el.remove());
+      doc.querySelectorAll(".kca-card-bar, .kca-confetti, .kca-sweep").forEach((el) => el.remove());
       doc.querySelectorAll(".kca-has-card-bar").forEach((el) => el.removeClass("kca-has-card-bar"));
     }
     this.hooks?.detachAll(); // observers and document listeners, in every window
@@ -2411,7 +2464,7 @@ module.exports = class KanbanCardActions extends Plugin {
     const restore = mode === "restore";
     const btn = this.cardButton("kca-archive-btn", restore ? "Restore card" : "Archive card",
       restore ? "lucide-rotate-ccw" : "lucide-archive",
-      (file) => (this.cardInfo(file).status === ARCHIVE ? this.restore(file) : this.archive(file)));
+      (file, el) => (this.cardInfo(file).status === ARCHIVE ? this.restore(file) : this.archive(file, el)));
     btn.dataset.mode = mode;
     return btn;
   }
@@ -2433,7 +2486,7 @@ module.exports = class KanbanCardActions extends Plugin {
       e.preventDefault();
       e.stopPropagation();
       const file = await this.fileForCard(btn.parentElement);
-      if (file) await act(file);
+      if (file) await act(file, btn.parentElement);
       else new Notice(`Couldn't find the note for card "${btn.parentElement?.querySelector(".bases-kanban-card-line")?.textContent?.trim() ?? "?"}".`);
     });
     return btn;
@@ -2638,7 +2691,7 @@ module.exports = class KanbanCardActions extends Plugin {
     return min === null ? 1 : Math.floor(min) - 1;
   }
 
-  async setColumn(file, status, edit) {
+  async setColumn(file, status, edit, quiet = false) {
     const card = this.cardInfo(file);
     const from = card.status;
     const position = this.topPosition(card.board, status, file);
@@ -2650,7 +2703,7 @@ module.exports = class KanbanCardActions extends Plugin {
       this.stampHistory(fm, from, status, new Date(), file);
     });
     this.lastStatus.set(file.path, statusText(status));
-    new Notice(`${file.basename} → ${status}`);
+    if (!quiet) new Notice(`${file.basename} → ${status}`);
     await this.followArchive(file, status);
   }
 
@@ -2757,11 +2810,101 @@ module.exports = class KanbanCardActions extends Plugin {
     ], "Turn on", (ok) => (ok ? void save() : done(false))).open();
   }
 
-  archive(file) {
+  /** Archive with a 5-second Undo. `el`: the card on the board, if known, for
+   * the confetti. `celebrate: false` for archives nobody asked for. */
+  async archive(file, el = null, { celebrate = true } = {}) {
     const card = this.cardInfo(file);
-    return this.setColumn(file, ARCHIVE, (fm) => {
-      if (card.status && card.status !== ARCHIVE) fm.archived_from = card.status;
+    const fm = this.frontmatter(file);
+    const snap = archiveSnapshot(fm);
+    const age = cardAgeDays(fm, file.stat.ctime);
+    const rect = (el ?? this.cardElementFor(file))?.getBoundingClientRect() ?? null;
+    await this.setColumn(file, ARCHIVE, (front) => {
+      if (card.status && card.status !== ARCHIVE) front.archived_from = card.status;
+    }, true);
+    this.offerUndo(file, snap);
+    if (celebrate) this.celebrateArchive(age, rect, el?.doc ?? el?.ownerDocument ?? document);
+  }
+
+  /** "Archived: X" with Undo for 5 seconds. */
+  offerUndo(file, snap) {
+    const frag = createFragment((f) => {
+      f.createSpan({ text: `Archived: ${file.basename} ` });
+      const btn = f.createEl("button", { cls: "kca-undo-btn", text: "Undo" });
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        notice.hide();
+        void this.undoArchive(file, snap);
+      });
     });
+    const notice = new Notice(frag, UNDO_MS);
+  }
+
+  async undoArchive(file, snap) {
+    if (!file || !this.app.vault.getFileByPath(file.path)) return;
+    try {
+      await this.app.fileManager.processFrontMatter(file, (fm) => {
+        restoreSnapshot(fm, snap);
+        this.stampHistory(fm, ARCHIVE, snap.status, new Date(), file);
+      });
+      this.lastStatus.set(file.path, statusText(snap.status));
+      await this.followArchive(file, snap.status);
+      new Notice(`Restored: ${file.basename}`);
+    } catch (e) {
+      console.error("Kanban Card Actions: undo failed", file.path, e);
+      new Notice(`Couldn't undo: ${e.message}`);
+    }
+  }
+
+  /** The card's element on an open board, by title, or null. */
+  cardElementFor(file) {
+    for (const doc of this.documents()) {
+      for (const el of doc.querySelectorAll(".bases-kanban-card")) {
+        if (this.cardTitle(el) === file.basename) return el;
+      }
+    }
+    return null;
+  }
+
+  celebrationsOn(doc = document) {
+    const win = doc.defaultView ?? window;
+    return this.settings.celebrate && !win.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  }
+
+  celebrateArchive(age, rect, doc = document) {
+    const streak = archiveStreak(this.archiveTimes ?? [], new Date());
+    this.archiveTimes = streak.times;
+    if (!this.celebrationsOn(doc)) return;
+    if (age != null && age >= this.settings.confettiDays) this.confetti(rect, doc);
+    if (streak.fire) this.sweep(doc);
+  }
+
+  /** A second of CSS confetti over a spot (a card), then gone. */
+  confetti(rect, doc = document) {
+    const win = doc.defaultView ?? window;
+    const x = rect ? rect.left + rect.width / 2 : win.innerWidth / 2;
+    const y = rect ? rect.top + rect.height / 2 : win.innerHeight / 3;
+    const box = doc.body.createDiv("kca-confetti");
+    box.style.left = `${x}px`;
+    box.style.top = `${y}px`;
+    const colors = ["red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink"];
+    for (let i = 0; i < 28; i++) {
+      const bit = box.createSpan("kca-confetti-bit");
+      const angle = (Math.PI * 2 * i) / 28 + Math.random() * 0.4;
+      const dist = 40 + Math.random() * 70;
+      bit.style.setProperty("--dx", `${Math.cos(angle) * dist}px`);
+      bit.style.setProperty("--dy", `${Math.sin(angle) * dist - 30}px`);
+      bit.style.setProperty("--rot", `${Math.round(Math.random() * 720 - 360)}deg`);
+      bit.style.setProperty("--c", `var(--color-${colors[i % colors.length]})`);
+      bit.style.animationDelay = `${Math.round(Math.random() * 80)}ms`;
+    }
+    win.setTimeout(() => box.remove(), 1300);
+  }
+
+  /** A soft band of light across the window, then gone. */
+  sweep(doc = document) {
+    const win = doc.defaultView ?? window;
+    const band = doc.body.createDiv("kca-sweep");
+    win.setTimeout(() => band.remove(), 1100);
   }
 
   async restore(file) {
@@ -3348,7 +3491,7 @@ module.exports = class KanbanCardActions extends Plugin {
     for (const path of duplicateCopies(list)) {
       const file = this.app.vault.getFileByPath(path);
       if (!file) continue;
-      await this.archive(file);
+      await this.archive(file, null, { celebrate: false });
       new Notice(`Archived a duplicate repeat copy: ${file.basename}`);
     }
   }
@@ -3611,4 +3754,5 @@ module.exports.helpers = {
   historyStamp, createdStamp, parseHistoryLine, lastHistoryStatus, historyAfterMove, historyRows, formatSpan,
   parseRepeat, formatRepeat, repeatLabel, scheduledDay, nextScheduledDay, repeatDue,
   repeatCopyName, repeatCopyYaml, duplicateCopies, parseHabitList,
+  archiveSnapshot, restoreSnapshot, cardAgeDays, archiveStreak,
 };

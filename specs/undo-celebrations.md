@@ -1,6 +1,6 @@
 # Spec: undo archive, and small celebrations
 
-- **Status:** Draft
+- **Status:** Implemented
 - **Date:** 2026-12-06
 
 ## Why
@@ -41,14 +41,21 @@ clicks, and are skipped entirely when the system's "Reduce motion" setting is on
 
 ## Acceptance criteria
 
-- [ ] Undo puts back status, position, `archived_from`, `archived_on` and the folder as they were before the archive, and records the move in history.
-- [ ] The streak counter: the fifth archive within 60 seconds fires; older archives drop out; it restarts after firing.
-- [ ] Card age: from `created`, else the first history line (approximate counts), else the file date; confetti only at or past the threshold.
-- [ ] Reduced motion or the setting off: no celebration elements are added.
-- [ ] (manual) Archive → Undo within 5 seconds restores the card in its place; after 5 seconds there's no Undo.
-- [ ] (manual) Confetti on archiving an old card, and the sweep on the fifth quick archive, look right in light and dark themes and on the phone.
+- [x] Undo puts back status, position, `archived_from`, `archived_on` and the folder as they were before the archive, and records the move in history.
+- [x] The streak counter: the fifth archive within 60 seconds fires; older archives drop out; it restarts after firing.
+- [x] Card age: from `created`, else the first history line (approximate counts), else the file date; confetti only at or past the threshold.
+- [ ] (manual) Reduced motion or the setting off: no celebration elements are added. (Code path and CSS media query; not tried live.)
+- [x] (manual) Archive → Undo within 5 seconds restores the card in its place; after 5 seconds there's no Undo. (2026-12-06: status, position, folder and archive fields restored.)
+- [ ] (manual) Confetti on archiving an old card, and the sweep on the fifth quick archive, look right in light and dark themes and on the phone. (Dark theme on the Mac: both fire; the sweep was faint, raised to 30%. Light theme and phone not tried.)
+
+## Test mapping
+
+| Criterion | Test file / case |
+|---|---|
+| undo restore | `tests/undo-celebrate.test.js` "undo puts the card back as it was" |
+| streak | `tests/undo-celebrate.test.js` "five archives in a minute" |
+| card age | `tests/undo-celebrate.test.js` "card age" |
 
 ## Open questions
 
-- Celebrations on or off by default? This draft says on (they're small, and
-  Reduce motion turns them off).
+- None. Celebrations are on by default (decided 2026-12-06).
