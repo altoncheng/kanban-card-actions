@@ -23,6 +23,7 @@ Stored in the template's frontmatter:
 ```yaml
 repeat: weekly          # daily | weekly | monthly | every 3 days | weekdays | mon, thu
 repeat_column: To do    # where copies appear (default: the board's first column)
+repeat_pileup: false    # true: add a copy on schedule even if the last one is open
 ```
 
 **Schedules:** daily, weekdays (Mon–Fri), weekly on a chosen day (default
@@ -34,17 +35,24 @@ repeat column: same title, labels, priority, estimate and note body, plus
 `repeat_of: "[[template]]"` and the day it is for, in `repeat_date`. The file
 name is the title plus the date, e.g. `Meditate (2026-12-07).md`.
 
-- **No pile-up.** If the last copy is still open (not archived and not in a
-  finished column), no new copy is added. The open copy just carries on. This is
-  the "no debt" rule from the existing script.
+- **Pile-up is your choice, per repeat.** By default, if the last copy is still
+  open (not archived and not in a finished column), no new copy is added; the
+  open copy just carries on (the "no debt" rule from the existing script). Turn
+  on "Pile up" for a repeat and every scheduled copy is added, open or not, for
+  things where each one counts (a bill per month).
 - **Missed days are not made up.** Opening Obsidian after a week away adds at
   most one copy per repeat, for today.
 - **When it checks:** when Obsidian starts, then every 10 minutes (the timer the
   plugin already has).
-- **One copy across devices.** The copy's file name is fixed by title and date,
-  so a second device that syncs late finds the file and skips it. Only desktop
-  makes copies by default (setting "Make repeat copies on this device"), because
-  phones sync late and could add a copy the desktop already made.
+- **Any device makes copies; no device to pick.** Whichever device is open first
+  on the day adds the copy, so a phone-only user gets repeats too. Two guards
+  keep it to one copy: the file name is fixed by title and date, so a device that
+  finds the file skips it; and a device waits for the first 10-minute check
+  after Obsidian opens rather than copying at startup, which gives sync time to
+  bring in a copy another device already made. A card with the same `repeat_of`
+  and `repeat_date` under any name (a sync conflict copy) also counts as made.
+  A setting, "Make repeat copies on this device" (on by default), lets someone
+  with an unreliable sync turn it off on all but one device.
 
 **Repeats button.** In the board's toolbar next to Labels and Archived. It lists
 the board's repeats: title, schedule, column, and the next day a copy is due.
@@ -86,14 +94,15 @@ writer only creates files in a card folder and never overwrites.
 
 - [ ] Schedule parsing: daily, weekdays, weekly with a day, monthly with a day (31 = last day), every N days; unknown text is refused with a reason.
 - [ ] Next-day math: for each schedule and a given last copy date and today, the day a copy is due; days missed are not made up.
-- [ ] No copy while the last copy is open; a copy once it is archived or in a finished column.
+- [ ] Without pile-up: no copy while the last copy is open; a copy once it is archived or in a finished column. With pile-up: a copy every scheduled day regardless.
+- [ ] A card with the same `repeat_of` and `repeat_date` under another file name counts as made.
 - [ ] Copy frontmatter: template fields copied, `repeat_of` link and `repeat_date` set, `repeat*` schedule fields not copied, status is the repeat column, position puts it on top.
 - [ ] Copy file name is title + date; an existing file of that name means skip, never overwrite.
 - [ ] A paused repeat makes no copies.
 - [ ] Habit-list import makes one template per checklist item with the matching schedule.
 - [ ] Security test: the copy writer creates files only, inside the board folder, and checks the path is free first.
 - [ ] (manual) Repeats button lists repeats, adds one, changes its schedule; the copy appears on the board in the right column.
-- [ ] (manual) Two devices open: only one copy appears.
+- [ ] (manual) Mac and iPhone both open: only one copy appears.
 
 ## Open questions
 

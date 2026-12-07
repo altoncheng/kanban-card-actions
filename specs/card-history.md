@@ -33,12 +33,15 @@ archived_on: 2026-12-10            # already written today
   (e.g. "in Doing for more than a week").
 - **`archived_on`** stays as it is.
 
-**Which moves are recorded.** Moves made on this device through the board: a
-drag between columns, Move to column, Archive, Restore, and status changes made
-in the card bar or menu. A status changed by typing in the properties panel, by
-another device or by a script isn't seen as a move here, so it isn't recorded
-(the other device records its own if the plugin runs there). This keeps two
-devices from both logging the same move when it syncs.
+**Which changes are recorded.** Every status change, however it happened (board,
+menu, properties panel, another device, a script). The rule is simple: the last
+line of `history` always names the card's current status. When the plugin sees a
+card whose status differs from that line, it adds one line. A device that
+receives the change by sync usually receives the new line with it, sees they
+already match, and adds nothing, so two devices don't log the same change.
+The time on the line is when the file was last changed, so a change made while
+the plugin wasn't running still gets roughly the right time. Reordering cards
+within a column is not a status change and is never recorded.
 
 **Showing it.** The card's menu gets "History", a small window listing created,
 each move, and how long the card spent in each column. The card bar shows
@@ -58,10 +61,11 @@ never removes what's there.
 - [ ] A move appends "date time · From → To" and sets `moved_on`; history keeps the last 20 lines.
 - [ ] A card without `created` gets it from the file's creation date marked approximate on its first recorded move.
 - [ ] "+ New" and repeat copies write `created` and a first history line.
-- [ ] Moving to the same column records nothing.
+- [ ] A card whose status matches the last history line gets nothing added (no duplicate after sync); reordering within a column adds nothing.
+- [ ] A status changed outside the board (properties panel, script) gets one line, timed from the file's last change.
 - [ ] Time-in-column for the History window is computed from the lines (last open line counts to now).
 - [ ] Setting off: no writes to `created`, `moved_on` or `history`.
-- [ ] (manual) Drag between columns, Move to column, Archive and Restore each add one line; a change synced from another device adds none.
+- [ ] (manual) A status change on the board, in the properties panel, and an Archive each add one line; with Mac and iPhone both open, one change makes one line.
 
 ## Open questions
 
