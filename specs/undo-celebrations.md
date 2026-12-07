@@ -43,6 +43,7 @@ clicks, and are skipped entirely when the system's "Reduce motion" setting is on
 - [x] Card age: from `created`, else the first history line (approximate counts), else the file date; confetti only at or past the threshold.
 - [ ] (manual) Reduced motion or the setting off: no celebration elements are added. (Code path and CSS media query; not tried live.)
 - [x] (manual) Archive → Undo within 5 seconds restores the card in its place; after 5 seconds there's no Undo. (2026-12-06: status, position, folder and archive fields restored.)
+- [x] (manual, 1.16.1) The notice shows an archive icon, "Archived" over the card's name (cut short with … when long), Undo as accent-colored text, and a thin bar that runs down over the 5 seconds (hidden with Reduce motion). (2026-12-06: checked in the dark theme on the Mac; Undo restored the card.)
 - [ ] (manual) Confetti on archiving an old card looks right in light and dark themes and on the phone. (Dark theme on the Mac: fires over the card. Light theme and phone not tried.)
 
 ## Test mapping

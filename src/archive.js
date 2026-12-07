@@ -460,10 +460,16 @@ class ArchiveMethods {
   }
 
   /** "Archived: X" with Undo for 5 seconds. */
+  /** "Archived" notice: icon, the card's name, an Undo button and a bar that runs
+   * down over the UNDO_MS the notice stays up. */
   offerUndo(file, snap) {
     const frag = createFragment((f) => {
-      f.createSpan({ text: `Archived: ${file.basename} ` });
-      const btn = f.createEl("button", { cls: "kca-undo-btn", text: "Undo" });
+      const row = f.createDiv("kca-undo");
+      setIcon(row.createSpan("kca-undo-icon"), "lucide-archive");
+      const text = row.createDiv("kca-undo-text");
+      text.createDiv({ cls: "kca-undo-label", text: "Archived" });
+      text.createDiv({ cls: "kca-undo-name", text: file.basename, attr: { title: file.basename } });
+      const btn = row.createEl("button", { cls: "kca-undo-btn", text: "Undo" });
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
         notice.hide();
@@ -471,6 +477,10 @@ class ArchiveMethods {
       });
     });
     const notice = new Notice(frag, UNDO_MS);
+    const el = notice.noticeEl;
+    if (!el) return; // older Obsidian: the plain row still works, just without the bar
+    el.addClass("kca-undo-notice");
+    el.createDiv("kca-undo-timer").style.setProperty("--kca-undo-ms", `${UNDO_MS}ms`);
   }
 
   async undoArchive(file, snap) {
