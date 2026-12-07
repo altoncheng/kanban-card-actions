@@ -36,7 +36,7 @@ plain sight. The delete call is allowed in exactly one function, the opt-in swee
 
 ## Checking an update
 
-- There is no bundling: the `main.js` you install is `src/plugin.js` from the repo with one "built from" comment line on top and nothing else changed (the release workflow checks this).
+- There is no bundling and no third-party code: the `main.js` you install is the `src/*.js` files from the repo, copied one after another in the order `src/build-order.txt` lists, each under a `// ---- src/<file> ----` line, with one "built from" comment line on top and nothing else changed (the release workflow rebuilds it with a plain shell loop and checks this).
 - Every release's notes link the full code diff from the previous release.
 - Release files are built by GitHub Actions and signed. Check a downloaded file with:
 

@@ -19,8 +19,12 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: "22" }
       - run: npm run check   # ends with npm run build, which writes main.js and styles.css
+      # main.js is the header line, then each src/ file in build-order.txt's order under
+      # a "// ---- src/<file> ----" line; rebuilt here without the build script.
       - name: Release files are the source, unchanged
-        run: tail -n +2 main.js | cmp - src/plugin.js && tail -n +2 styles.css | cmp - src/plugin.css
+        run: |
+          { head -n 1 main.js; while read -r f; do echo "// ---- src/$f ----"; cat "src/$f"; done < src/build-order.txt; } | cmp - main.js
+          tail -n +2 styles.css | cmp - src/plugin.css
       - name: Tag must match manifest version
         run: |
           v=$(node -p "require('./manifest.json').version")
