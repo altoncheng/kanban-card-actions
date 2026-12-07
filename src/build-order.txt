@@ -1,0 +1,13 @@
+base.js
+names.js
+order.js
+board.js
+fields.js
+card-bar.js
+labels.js
+new-card.js
+archive.js
+history.js
+repeats.js
+settings.js
+plugin.js

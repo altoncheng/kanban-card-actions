@@ -1,5 +1,5 @@
 "use strict";
-// Holds src/plugin.js and src/plugin.css (the release's main.js and styles.css, plus a header line) to the promises in SECURITY.md. If one of these fails,
+// Holds the plugin source (src/*.js joined as main.js is, and src/plugin.css) to the promises in SECURITY.md. If one of these fails,
 // don't loosen the pattern: talk it through in the PR first (see AGENTS.md).
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const root = path.join(__dirname, "..");
-const js = fs.readFileSync(path.join(root, "src", "plugin.js"), "utf8");
+const js = require("../scripts/join.js").joinSources(root); // every src/*.js, as main.js holds them
 const css = fs.readFileSync(path.join(root, "src", "plugin.css"), "utf8");
 
 const FORBIDDEN = {
