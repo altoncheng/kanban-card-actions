@@ -29,23 +29,3 @@ test("card age", () => {
   assert.equal(h.cardAgeDays({}, null, now), null);
   assert.equal(h.cardAgeDays({ created: "soon" }, null, now), null);
 });
-
-test("five archives in a minute", () => {
-  let streak = [];
-  const t = (s) => new Date(now.getTime() + s * 1000);
-  const fires = [];
-  for (const s of [0, 10, 20, 30, 40]) {
-    const r = h.archiveStreak(streak, t(s));
-    streak = r.times;
-    fires.push(r.fire);
-  }
-  assert.deepEqual(fires, [false, false, false, false, true]);
-  // restarts after firing
-  assert.deepEqual(streak, []);
-  // older ones drop out of the minute
-  streak = [];
-  for (const s of [0, 10, 20, 30]) streak = h.archiveStreak(streak, t(s)).times;
-  const late = h.archiveStreak(streak, t(65));
-  assert.equal(late.fire, false);
-  assert.equal(late.times.length, 4);
-});

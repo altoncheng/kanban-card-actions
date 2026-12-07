@@ -19,15 +19,13 @@ row each get their own notice. After 5 seconds the notice goes and the archive
 stands. Dragging a card into an Archive column is not covered (Obsidian makes
 that move, and the card is in plain sight).
 
-**Celebrations** (setting "Celebrations", on by default):
+**Celebration** (setting "Celebrations", on by default):
 
 - **Old card cleared:** archiving a card that has been on the board for 90 days
   or more bursts a small confetti over it, about a second long. A card's age
   comes from `created`, else its first history line, else the file's creation
   date (least reliable: sync can reset it). The 90 is a setting ("Confetti for
   cards older than", 30 to 365 days).
-- **Sweep:** archiving a fifth card within a minute sends a soft sweep across
-  the board, about a second long. The count restarts after it shows.
 
 Both are drawn with CSS only (no images, no sound, nothing loaded), take no
 clicks, and are skipped entirely when the system's "Reduce motion" setting is on.
@@ -42,20 +40,18 @@ clicks, and are skipped entirely when the system's "Reduce motion" setting is on
 ## Acceptance criteria
 
 - [x] Undo puts back status, position, `archived_from`, `archived_on` and the folder as they were before the archive, and records the move in history.
-- [x] The streak counter: the fifth archive within 60 seconds fires; older archives drop out; it restarts after firing.
 - [x] Card age: from `created`, else the first history line (approximate counts), else the file date; confetti only at or past the threshold.
 - [ ] (manual) Reduced motion or the setting off: no celebration elements are added. (Code path and CSS media query; not tried live.)
 - [x] (manual) Archive → Undo within 5 seconds restores the card in its place; after 5 seconds there's no Undo. (2026-12-06: status, position, folder and archive fields restored.)
-- [ ] (manual) Confetti on archiving an old card, and the sweep on the fifth quick archive, look right in light and dark themes and on the phone. (Dark theme on the Mac: both fire; the sweep was faint, raised to 30%. Light theme and phone not tried.)
+- [ ] (manual) Confetti on archiving an old card looks right in light and dark themes and on the phone. (Dark theme on the Mac: fires over the card. Light theme and phone not tried.)
 
 ## Test mapping
 
 | Criterion | Test file / case |
 |---|---|
 | undo restore | `tests/undo-celebrate.test.js` "undo puts the card back as it was" |
-| streak | `tests/undo-celebrate.test.js` "five archives in a minute" |
 | card age | `tests/undo-celebrate.test.js` "card age" |
 
 ## Open questions
 
-- None. Celebrations are on by default (decided 2026-12-06).
+- None. Celebrations are on by default (decided 2026-12-06). The sweep on five quick archives was built, tried live and removed at the user's request (2026-12-06): confetti only.

@@ -963,8 +963,6 @@ function parseHabitList(text) {
 
 /* ---------- undo archive, celebrations ---------- */
 const UNDO_MS = 5000;
-const STREAK_COUNT = 5;
-const STREAK_MS = 60 * 1000;
 const CONFETTI_CHOICES = [30, 60, 90, 180, 365];
 
 /** What an archive changes, so Undo can put it back. */
@@ -992,12 +990,6 @@ function cardAgeDays(fm, fileCtime, now = new Date()) {
     else if (fileCtime) made = new Date(fileCtime);
   }
   return made ? (now - made) / 86400000 : null;
-}
-
-/** Archive times within the last minute, plus whether this one is the fifth. */
-function archiveStreak(times, now = new Date()) {
-  const recent = [...times, now].filter((t) => now - t < STREAK_MS);
-  return recent.length >= STREAK_COUNT ? { fire: true, times: [] } : { fire: false, times: recent };
 }
 
 /** A label's color after a swatch click: that color, or automatic (null) when it
@@ -1837,7 +1829,7 @@ class LabelSettings extends PluginSettingTab {
         this.plugin.refreshCardBars();
       }));
     new Setting(containerEl).setName("Celebrations")
-      .setDesc("A little confetti when you archive a card that's been on the board a long time, and a sweep across the board when you archive five cards within a minute. Skipped when your system's Reduce motion setting is on.")
+      .setDesc("A little confetti when you archive a card that's been on the board a long time. Skipped when your system's Reduce motion setting is on.")
       .addToggle((t) => t.setValue(this.plugin.settings.celebrate).onChange(async (v) => {
         this.plugin.settings.celebrate = v;
         await this.plugin.saveData(this.plugin.settings);
@@ -2080,7 +2072,7 @@ module.exports = class KanbanCardActions extends Plugin {
       doc.querySelectorAll(".kca-chip").forEach((el) => el.removeClass("kca-chip"));
       doc.querySelectorAll(".kca-meta, .kca-labels-menu, .kca-archived-menu, .kca-repeats-menu").forEach((el) => el.remove());
       doc.querySelectorAll(".kca-has-meta").forEach((el) => el.removeClass("kca-has-meta"));
-      doc.querySelectorAll(".kca-card-bar, .kca-confetti, .kca-sweep").forEach((el) => el.remove());
+      doc.querySelectorAll(".kca-card-bar, .kca-confetti").forEach((el) => el.remove());
       doc.querySelectorAll(".kca-has-card-bar").forEach((el) => el.removeClass("kca-has-card-bar"));
     }
     this.hooks?.detachAll(); // observers and document listeners, in every window
@@ -2871,11 +2863,8 @@ module.exports = class KanbanCardActions extends Plugin {
   }
 
   celebrateArchive(age, rect, doc = document) {
-    const streak = archiveStreak(this.archiveTimes ?? [], new Date());
-    this.archiveTimes = streak.times;
     if (!this.celebrationsOn(doc)) return;
     if (age != null && age >= this.settings.confettiDays) this.confetti(rect, doc);
-    if (streak.fire) this.sweep(doc);
   }
 
   /** A second of CSS confetti over a spot (a card), then gone. */
@@ -2900,12 +2889,6 @@ module.exports = class KanbanCardActions extends Plugin {
     win.setTimeout(() => box.remove(), 1300);
   }
 
-  /** A soft band of light across the window, then gone. */
-  sweep(doc = document) {
-    const win = doc.defaultView ?? window;
-    const band = doc.body.createDiv("kca-sweep");
-    win.setTimeout(() => band.remove(), 1100);
-  }
 
   async restore(file) {
     const card = this.cardInfo(file);
@@ -3754,5 +3737,5 @@ module.exports.helpers = {
   historyStamp, createdStamp, parseHistoryLine, lastHistoryStatus, historyAfterMove, historyRows, formatSpan,
   parseRepeat, formatRepeat, repeatLabel, scheduledDay, nextScheduledDay, repeatDue,
   repeatCopyName, repeatCopyYaml, duplicateCopies, parseHabitList,
-  archiveSnapshot, restoreSnapshot, cardAgeDays, archiveStreak,
+  archiveSnapshot, restoreSnapshot, cardAgeDays,
 };
