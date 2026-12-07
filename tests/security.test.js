@@ -89,6 +89,23 @@ test("only new-board creation writes a .base file, and never overwrites", () => 
   }
 });
 
+// Repeating cards create notes on their own (SECURITY.md): a copy on a board,
+// and a template when you add a repeat. Both only create, after checking the
+// path is free, and neither edits, renames or deletes anything.
+test("repeat copies and templates are created only, never overwriting", () => {
+  const copy = method(js, "async makeRepeatCopy(");
+  const template = method(js, "async createRepeat(");
+  assert.ok(copy && template, "the repeat writers are where SECURITY.md says");
+  for (const fn of [copy, template]) {
+    assert.equal(fn.match(/\.vault\.create\(/g).length, 1);
+    assert.doesNotMatch(fn, /\.vault\.(modify|process|append|delete|trash)\b|trashFile|renameFile|processFrontMatter/);
+  }
+  assert.match(copy, /if \(this\.app\.vault\.getAbstractFileByPath\(path\)\) return false;/);
+  assert.match(template, /if \(this\.app\.vault\.getAbstractFileByPath\(path\)\) throw/);
+  // a copy goes into the board folder the template sits in, nowhere else
+  assert.match(copy, /const folder = this\.copyFolderOf\(template\);/);
+});
+
 test("styles.css loads nothing from outside", () => {
   assert.deepEqual(remoteCss(css), []);
 });

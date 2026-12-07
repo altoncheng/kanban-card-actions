@@ -2,7 +2,7 @@
 
 An Obsidian plugin that adds Trello-style card actions to the **Bases Kanban** view.
 
-The goal is to bring Obsidian's built-in Kanban up to what modern board apps offer (a board in one step, archiving, drag to reorder, colored labels, priorities, due dates, estimates and dependencies) while every card stays a plain note in your vault.
+The goal is to bring Obsidian's built-in Kanban up to what modern board apps offer (a board in one step, archiving, drag to reorder, colored labels, priorities, due dates, estimates, repeating cards, card history and dependencies) while every card stays a plain note in your vault.
 
 ![Demo: making a board, card chips, dependencies, the new-card form, the card bar, drag to reorder and the Archived panel](docs/demo.gif)
 
@@ -89,6 +89,8 @@ Everything after `status` is optional.
   - due date is a countdown (`3d`, `today`, `5h`, `2d late`) colored by urgency; hover for the full date;
   - estimate is how long a card should take (`30m`, `2h`, `1h30m`, `1d` = 8h), with a clock.
 - **Dependencies**: "Blocked by…" in the card menu picks the cards (on any board) this one waits on, saved as links in `blocked_by`. A small link icon shows while any of them is unfinished; hover for their names, click to list and open them. Nothing is enforced. A blocker counts as finished in Archive or in the columns named in settings (default `Done`).
+- **Repeating cards**: "Repeat…" in a card's menu, or the **Repeats** button in the board's toolbar, sets a card to come back daily, on weekdays, weekly on a chosen day, monthly on a chosen date (or the last day), or every few days. On its day a copy appears on top of the column you pick, with the card's labels, priority, estimate and notes. By default a new copy waits while the last one is still open, so nothing piles up; turn on **Pile up** for a repeat where every copy counts. Missed days aren't made up. The Repeats panel lists each repeat with its next date, and pauses, changes, copies now or stops one. The repeat itself is a note in the board folder's `Repeats` folder, off the board. Any device can add copies; each copy's file name carries its date, a device waits for its first check (10 minutes after opening) before adding one, and a copy made twice is archived.
+- **Card history**: each card records when it was made (`created`), when it last changed column (`moved_on`), and its last 20 column changes (`history`, like `2026-12-08 09:12 · To do → Doing`), however the change was made. "History" in the card's menu shows them with the time spent in each column. `archived_on` keeps the archive date. Can be turned off in settings.
 - **Card bar**: an open card note gets a thin bar above it with its priority, due date, estimate and labels. Click one to set or change it with the same quick pickers the board uses; unset ones show a faint "+ Due" and so on. The due-date picker has Today, Tomorrow and Next week buttons. It can be turned off in settings.
 - **"+ New" form**: title, notes, and optional priority, due date, estimate and labels. It writes the finished card in one go, so sync services don't split it into duplicate notes.
 - **Card name checks**: a card's title is its file name, and file names have limits that differ between Windows, Android, iOS and macOS. A small warning icon shows on cards that break one: red for a name some system can't store (`* ? < > " | : \`, a trailing dot or space, a reserved name like `CON`, over 240 bytes), orange for characters that break links to the card (`# ^ [ ]`). Hover for the reasons; click to rename it to a safe name. Length alone shows no icon. The "+ New" form shows the same reasons as you type, and warns as a title nears the file-name limit (past 180 of 240 bytes) so you can move details to Notes; a title too long for a file name is shortened, with the full title at the top of the note. On desktop, cards with characters iOS or Windows can't use are still renamed to lookalikes automatically.
@@ -101,13 +103,15 @@ The strip is drawn in the labels row, so a board shows priority, due date and es
 
 ### Commands
 
-New Kanban board…, Archive, Restore, Move to column…, Toggle a label…, Set priority…, Set due date…, Set estimate…, Set blockers… (each for the open card), Move card up / down / to top / to bottom, Manage label colors…, Show archived cards of current board…, and Move archived cards into / out of Archive folders. None has a default hotkey.
+New Kanban board…, Archive, Restore, Move to column…, Toggle a label…, Set priority…, Set due date…, Set estimate…, Set blockers…, Repeat…, Show history (each for the open card), Show repeats of current board…, Make repeats from a habit list…, Move card up / down / to top / to bottom, Manage label colors…, Show archived cards of current board…, and Move archived cards into / out of Archive folders. None has a default hotkey.
 
 ### Settings
 
 - **Phone drag hold**: how long to hold a card on a phone or tablet before it drags (default 200 ms).
 - **Columns that count as finished**: a blocker in one of these columns no longer counts (default `Done`; Archive always counts).
 - **Show the card bar in card notes**: on by default.
+- **Record card history**: on by default. Off stops new entries; nothing is removed.
+- **Make repeat copies on this device**: on by default. Turn it off on all but one device if your sync is slow and copies come out twice.
 - **Move archived cards into an Archive folder**: on by default.
 - **Hide archived cards from search**: off by default. Turning it off removes only the Excluded files entries it added.
 - **Delete archived cards after**: Off (default), or 7 to 365 days. Cards archived before you turn it on count from that day, so nothing old is deleted at once.
@@ -115,7 +119,7 @@ New Kanban board…, Archive, Restore, Move to column…, Toggle a label…, Set
 
 ## Privacy
 
-The plugin works only inside your vault and makes no network requests. To find cards, labels and blockers it reads the frontmatter of your notes through Obsidian's metadata cache, which is why it lists every note's path. It only changes card notes (notes with a `board` property): it edits their frontmatter, creates a note when you add a card, moves archived cards into and out of Archive folders, renames a card when you choose "Fix name", and on desktop renames a card whose file name iOS or Windows can't open. Besides cards, it creates only what you ask for with **Create board**: that board's new `.base` file and empty folder; it never edits an existing `.base`. It never deletes notes unless you turn on "Delete archived cards after", and then only sends archived cards past your limit to the trash.
+The plugin works only inside your vault and makes no network requests. To find cards, labels and blockers it reads the frontmatter of your notes through Obsidian's metadata cache, which is why it lists every note's path. It only changes card notes (notes with a `board` property): it edits their frontmatter, creates a note when you add a card, moves archived cards into and out of Archive folders, renames a card when you choose "Fix name", and on desktop renames a card whose file name iOS or Windows can't open. Besides cards, it creates only what you ask for with **Create board**: that board's new `.base` file and empty folder; it never edits an existing `.base`. Repeating cards add copies to their board on schedule (create only, never overwriting), and keep their schedule in a note in the board's `Repeats` folder. It never deletes notes unless you turn on "Delete archived cards after", and then only sends archived cards past your limit to the trash.
 
 Release files are built by GitHub Actions with a signed provenance attestation, so you can check they came from this repo:
 

@@ -19,13 +19,20 @@ every update. This page says what this plugin promises and how you can check.
   can't open. The one other thing it creates: when you press **Create board** in
   "New Kanban board", that board's new `.base` file and empty card folder. It never
   edits, renames or deletes an existing `.base` file or folder.
+- Repeating cards: if you set a card to repeat, the plugin makes a repeat note
+  (a template, with a `repeat_board` property) in the board folder's `Repeats`
+  folder, edits it when you change the schedule, and moves it to `Repeats/Stopped`
+  when you stop it. On schedule it adds copies of that card to the board folder:
+  it only ever creates a copy, never overwrites a file, and adds at most one copy
+  per repeat per day (none while the last one is open, unless you turn on Pile
+  up). A copy made twice by two devices is archived, never deleted.
 - Change Obsidian's settings, except Excluded files when you turn on "Hide archived
   cards from search" (off by default). It adds only Archive folders and, when turned
   off, removes only the entries it added.
 
 `tests/security.test.js` checks these on every pull request and before every release,
 so a change that breaks one can't merge or ship without the test being changed in
-plain sight. The delete call is allowed in exactly one function, the opt-in sweep, and a `.base` file is written in exactly one, board creation.
+plain sight. The delete call is allowed in exactly one function, the opt-in sweep, a `.base` file is written in exactly one, board creation, and repeat copies and templates are written by two functions that only create.
 
 ## Checking an update
 
