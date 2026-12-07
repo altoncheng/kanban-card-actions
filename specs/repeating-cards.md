@@ -1,0 +1,100 @@
+# Spec: repeating cards
+
+- **Status:** Draft
+- **Date:** 2026-12-06
+
+## Why
+
+Some cards come back on a schedule (meditate daily, check goals weekly, pay a bill
+monthly). Today that needs an outside script on a timer and a separate list of
+habits, and missed copies pile up on the board (four weeks of "Check goals" at
+once). Repeats should be set on the board itself, the way labels are, and never
+pile up.
+
+## What
+
+**A repeat is a card that makes copies of itself.** Any card can be made a
+repeat: "Repeat…" in the card's menu and in the card bar. The card that holds the
+schedule is the *template*. It lives in the board folder's `Repeats/` subfolder,
+off the board, so the board only shows the copies you need to do.
+
+Stored in the template's frontmatter:
+
+```yaml
+repeat: weekly          # daily | weekly | monthly | every 3 days | weekdays | mon, thu
+repeat_column: To do    # where copies appear (default: the board's first column)
+```
+
+**Schedules:** daily, weekdays (Mon–Fri), weekly on a chosen day (default
+Monday), monthly on a chosen day of the month (31 means the last day), and every
+N days. Times are not part of a schedule; a copy appears on its day.
+
+**Copies.** On its day the plugin adds a copy of the template to the top of the
+repeat column: same title, labels, priority, estimate and note body, plus
+`repeat_of: "[[template]]"` and the day it is for, in `repeat_date`. The file
+name is the title plus the date, e.g. `Meditate (2026-12-07).md`.
+
+- **No pile-up.** If the last copy is still open (not archived and not in a
+  finished column), no new copy is added. The open copy just carries on. This is
+  the "no debt" rule from the existing script.
+- **Missed days are not made up.** Opening Obsidian after a week away adds at
+  most one copy per repeat, for today.
+- **When it checks:** when Obsidian starts, then every 10 minutes (the timer the
+  plugin already has).
+- **One copy across devices.** The copy's file name is fixed by title and date,
+  so a second device that syncs late finds the file and skips it. Only desktop
+  makes copies by default (setting "Make repeat copies on this device"), because
+  phones sync late and could add a copy the desktop already made.
+
+**Repeats button.** In the board's toolbar next to Labels and Archived. It lists
+the board's repeats: title, schedule, column, and the next day a copy is due.
+From there you can add a repeat (title plus schedule), change a schedule, pause
+or resume one (`repeat_paused: true`), make a copy now, or open the template to
+edit its notes. Stopping a repeat moves the template to the trash; copies
+already on the board stay.
+
+**Finishing a copy** is the same as any card: move it to Done or archive it.
+The template keeps nothing about how often copies were finished; card history
+(see `card-history.md`) records it on each copy.
+
+## Moving off the old script
+
+The cron job (`inject_goals.py`) and `repeating_habits.md` stay untouched until
+the plugin's repeats are in use. A one-time command, "Make repeats from a habit
+list…", reads a `# Daily / # Weekly / # Monthly` checklist note and makes one
+template per item, so the switch is one step. Turning off the cron entry is the
+user's job, after checking the board.
+
+## Security promise change (needs your OK)
+
+Today the plugin creates a note only when you add a card or a board. Repeats
+create cards on their own, on a schedule. SECURITY.md would add: "If you set a
+card to repeat, it adds copies of that card to its board on schedule, never more
+than one open copy per repeat." The security test gains a check that the copy
+writer only creates files in a card folder and never overwrites.
+
+## Non-goals
+
+- Deleting or expiring old copies automatically (the existing archive and
+  auto-delete settings cover cleanup).
+- Times of day, time zones, or reminders and notifications.
+- Copies that are due a set time after the last one was finished ("3 days after
+  I last did it"). Possible later.
+- A completion rate or streak view. Possible later, from card history.
+
+## Acceptance criteria
+
+- [ ] Schedule parsing: daily, weekdays, weekly with a day, monthly with a day (31 = last day), every N days; unknown text is refused with a reason.
+- [ ] Next-day math: for each schedule and a given last copy date and today, the day a copy is due; days missed are not made up.
+- [ ] No copy while the last copy is open; a copy once it is archived or in a finished column.
+- [ ] Copy frontmatter: template fields copied, `repeat_of` link and `repeat_date` set, `repeat*` schedule fields not copied, status is the repeat column, position puts it on top.
+- [ ] Copy file name is title + date; an existing file of that name means skip, never overwrite.
+- [ ] A paused repeat makes no copies.
+- [ ] Habit-list import makes one template per checklist item with the matching schedule.
+- [ ] Security test: the copy writer creates files only, inside the board folder, and checks the path is free first.
+- [ ] (manual) Repeats button lists repeats, adds one, changes its schedule; the copy appears on the board in the right column.
+- [ ] (manual) Two devices open: only one copy appears.
+
+## Open questions
+
+- None yet.
