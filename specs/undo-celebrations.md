@@ -12,7 +12,7 @@ satisfying part of using one, and the board gives no sense of it.
 ## What
 
 **Undo.** Every archive made with the plugin (the card's Archive button, the
-menu, the command, a duplicate repeat) shows a notice "Archived: <title>" with an
+menu, the command, a duplicate repeat) shows a notice ("Archived" over the card's name, and a bar counting down) with an
 **Undo** button for 5 seconds. Undo restores the card exactly: same column, same
 place in the column, and back out of the Archive folder. Several archives in a
 row each get their own notice. After 5 seconds the notice goes and the archive
