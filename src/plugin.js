@@ -872,12 +872,14 @@ function isScheduled(rule, d, start) {
   }
 }
 
-/** The latest scheduled day on or before `today`, or null. */
+/** The latest scheduled day on or before `today`, or null. Never a day before
+ * `start` (the day the repeat was made), so a new repeat doesn't make a copy for
+ * last week. */
 function scheduledDay(rule, today, start = null) {
   const t = startOfDay(today);
-  if (rule.kind === "every" && start && dayDiff(t, start) < 0) return null;
   for (let i = 0; i < 62; i++) {
     const d = addDays(t, -i);
+    if (start && dayDiff(d, start) < 0) return null;
     if (isScheduled(rule, d, start)) return d;
   }
   return null;
@@ -1659,7 +1661,10 @@ class RepeatEditModal extends Modal {
         if (!title) { this.errorEl.setText("Give the repeat a title."); return; }
         const options = { column: this.column, pileup: this.pileup };
         if (this.opts.onCreate) await this.opts.onCreate(title, this.rule, options);
-        else await this.plugin.createRepeat(board, this.opts.folder, title, this.rule, options);
+        else {
+          const made = await this.plugin.createRepeat(board, this.opts.folder, title, this.rule, options);
+          await this.plugin.waitForCache(made, (fm) => !!fm?.[REPEAT_BOARD], 3000);
+        }
       }
     } catch (e) {
       this.errorEl.setText(String(e.message));
@@ -3140,6 +3145,7 @@ module.exports = class KanbanCardActions extends Plugin {
   waitForCache(file, test, timeout) {
     const now = () => test(this.app.metadataCache.getFileCache(file)?.frontmatter);
     return new Promise((resolve) => {
+      if (now()) { resolve(true); return; }
       let ref = null;
       const finish = (ok) => {
         this.app.metadataCache.offref(ref);
@@ -3427,12 +3433,14 @@ module.exports = class KanbanCardActions extends Plugin {
         const body = end == null ? text : text.slice(end).replace(/^-{3}\r?\n?/, "").replace(/^\r?\n/, "");
         const made = await this.createRepeat(card.board, info.folder ?? homeFolder(file.path), title, rule,
           { ...options, body, fields: { priority: fm[PRIORITY], estimate: fm[ESTIMATE], labels: toLabels(fm[LABELS]).map(String) } });
-        // this card counts as the copy for the current day, so no second one appears
-        const d = scheduledDay(rule, new Date(), new Date());
+        // this card counts as today's copy: no second one appears while it's open
         await this.app.fileManager.processFrontMatter(file, (front) => {
           front[REPEAT_OF] = `[[${made.path.replace(/\.md$/, "")}]]`;
-          if (d) front[REPEAT_DATE] = dateStamp(d);
+          front[REPEAT_DATE] = dateStamp(new Date());
         });
+        // the first check must see this card as today's copy, and the new repeat
+        await this.waitForCache(made, (front) => !!front?.[REPEAT_BOARD], 3000);
+        await this.waitForCache(file, (front) => !!front?.[REPEAT_OF], 3000);
       } }).open();
   }
 

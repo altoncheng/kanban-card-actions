@@ -1,6 +1,6 @@
 # Spec: repeating cards
 
-- **Status:** Implemented
+- **Status:** Verified (two-device check open)
 - **Date:** 2026-12-06
 
 ## Why
@@ -110,8 +110,8 @@ writer only creates files in a card folder and never overwrites.
 - [x] Duplicate check: two copies with the same `repeat_of` and `repeat_date` → the later-made one is chosen for archiving only while it is still in the repeat column; none chosen when both have moved.
 - [x] Habit-list import makes one template per checklist item with the matching schedule.
 - [x] Security test: the copy writer creates files only, inside the board folder, and checks the path is free first.
-- [ ] (manual) Repeats button lists repeats, adds one, changes its schedule; the copy appears on the board in the right column.
-- [ ] (manual) Mac and iPhone both open: only one copy appears.
+- [x] (manual) Repeats button lists repeats, adds one, changes its schedule; the copy appears on the board in the right column. (2026-12-06: card menu, panel add/pause/resume/copy now/stop, timer copy at the 10-minute check, duplicate archived at the next check, habit-list import.)
+- [ ] (manual) Mac and iPhone both open: only one copy appears. (Not yet tried; the duplicate check was tested with a planted copy.)
 
 ## Test mapping
 

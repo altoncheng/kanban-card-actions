@@ -46,6 +46,10 @@ test("scheduled day: the latest one on or before today", () => {
   assert.equal(stamp(h.scheduledDay({ kind: "every", n: 3 }, tue, day(2026, 12, 1))), "2026-12-07");
   assert.equal(stamp(h.scheduledDay({ kind: "every", n: 3 }, day(2026, 12, 10), day(2026, 12, 1))), "2026-12-10");
   assert.equal(h.scheduledDay({ kind: "every", n: 3 }, day(2026, 11, 30), day(2026, 12, 1)), null);
+  // nothing before the repeat was made: weekly on Monday, made on Sunday the 6th
+  assert.equal(h.scheduledDay({ kind: "weekly", day: 1 }, day(2026, 12, 6), day(2026, 12, 6)), null);
+  assert.equal(stamp(h.scheduledDay({ kind: "weekly", day: 1 }, day(2026, 12, 8), day(2026, 12, 6))), "2026-12-07");
+  assert.equal(stamp(h.scheduledDay({ kind: "daily" }, day(2026, 12, 6), day(2026, 12, 6))), "2026-12-06");
   // the next one after a day, for the Repeats panel
   assert.equal(stamp(h.nextScheduledDay({ kind: "weekly", day: 1 }, tue)), "2026-12-14");
   assert.equal(stamp(h.nextScheduledDay({ kind: "weekdays" }, day(2026, 12, 4))), "2026-12-07");

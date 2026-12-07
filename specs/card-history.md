@@ -1,6 +1,6 @@
 # Spec: card history (created, moves, archived)
 
-- **Status:** Implemented
+- **Status:** Verified (two-device check open)
 - **Date:** 2026-12-06
 
 ## Why
@@ -62,10 +62,10 @@ never removes what's there.
 - [x] A card without `created` gets it from the file's creation date marked approximate on its first recorded move.
 - [x] "+ New" and repeat copies write `created` and a first history line.
 - [x] A card whose status matches the last history line gets nothing added (no duplicate after sync); reordering within a column adds nothing.
-- [ ] (manual) A status changed outside the board (properties panel, script) gets one line, timed from the file's last change.
+- [x] (manual) A status changed outside the board (properties panel, script) gets one line, timed from the file's last change.
 - [x] Time-in-column for the History window is computed from the lines (last open line counts to now).
-- [ ] (manual) Setting off: no writes to `created`, `moved_on` or `history`.
-- [ ] (manual) A status change on the board, in the properties panel, and an Archive each add one line; with Mac and iPhone both open, one change makes one line.
+- [x] (manual) Setting off: no writes to `created`, `moved_on` or `history`.
+- [x] (manual) A status change on the board (Move to column, a drag of a card with no history, which got the approximate first line) and a file edit each add one line; an Archive adds one. With Mac and iPhone both open: not yet tried.
 
 ## Test mapping
 
