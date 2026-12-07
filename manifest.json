@@ -1,7 +1,7 @@
 {
   "id": "kanban-card-actions",
   "name": "Kanban Card Actions",
-  "version": "1.16.1",
+  "version": "1.17.0",
   "minAppVersion": "1.14.0",
   "description": "Make Bases Kanban boards in one step, with Trello-style card actions: archive, labels, priorities, due dates, repeating cards, card history and dependencies.",
   "author": "altoncheng",

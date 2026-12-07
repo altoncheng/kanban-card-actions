@@ -2,19 +2,101 @@
  * was already the set color. */
 const swatchChoice = (current, clicked) => (current === clicked ? null : clicked);
 
-/** One row per label with the palette's swatches; a click sets or clears its color. */
+/** A card's labels with one renamed. A label the card already has under the new
+ * name isn't doubled; the first spelling stays. */
+const renameInList = (labels, from, to) => {
+  const k = labelKey(from);
+  return cleanLabels(toLabels(labels).map((l) => (labelKey(l) === k ? to : l)));
+};
+
+/** Where a label is used: { cards, boards: Map(board -> count), repeats }. */
+function labelUseSummary(uses, board) {
+  const boards = new Map();
+  let repeats = 0;
+  for (const u of uses) {
+    if (u.repeat) repeats++;
+    else boards.set(u.board, (boards.get(u.board) ?? 0) + 1);
+  }
+  const cards = [...boards.values()].reduce((a, b) => a + b, 0);
+  const here = board ? boards.get(board) ?? 0 : cards;
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const parts = [];
+  if (board) {
+    parts.push(`${plural(here, "card")} on this board`);
+    if (cards - here) parts.push(`${plural(cards - here, "card")} on other boards`);
+  } else parts.push(plural(cards, "card"));
+  if (repeats) parts.push(plural(repeats, "repeat"));
+  return { cards, boards, repeats, text: parts.join(", ") };
+}
+
+/** Rename a label: a name field, and where the change lands. */
+class RenameLabelModal extends Modal {
+  constructor(plugin, label, board, onDone) {
+    super(plugin.app);
+    Object.assign(this, { plugin, label, board, onDone });
+  }
+  onOpen() {
+    this.titleEl.setText(`Rename "${this.label}"`);
+    const el = this.contentEl;
+    el.addClass("kca-form");
+    const input = el.createEl("input", { type: "text", cls: "kca-rename-label", value: this.label });
+    const hint = el.createDiv("kca-field-hint");
+    const use = labelUseSummary(this.plugin.labelUses(this.label), this.board);
+    const known = this.plugin.allLabels();
+    // merging into another label takes that label's spelling
+    const mergeTarget = (to) => known.find((l) => labelKey(l) === labelKey(to) && labelKey(l) !== labelKey(this.label));
+    const paintHint = () => {
+      const other = mergeTarget(input.value.trim());
+      hint.setText(other ? `Merges into "${other}". Changes ${use.text}.` : `Changes ${use.text}.`);
+    };
+    input.addEventListener("input", paintHint);
+    paintHint();
+    const buttons = el.createDiv("kca-form-buttons");
+    buttons.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
+    const save = async () => {
+      const typed = input.value.trim();
+      if (!typed) { hint.setText("Type a name."); return; }
+      const to = mergeTarget(typed) ?? typed;
+      if (to === this.label) { this.close(); return; }
+      if (this.busy) return;
+      this.busy = true;
+      try {
+        await this.plugin.renameLabel(this.label, to);
+        this.onDone?.(this.label, to);
+        this.close();
+      } finally {
+        this.busy = false;
+      }
+    };
+    buttons.createEl("button", { text: "Rename", cls: "mod-cta" }).addEventListener("click", () => void save());
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); void save(); }
+    });
+    window.setTimeout(() => { input.focus(); input.select(); }, 0);
+  }
+  onClose() { this.contentEl.empty(); }
+}
+
+/** One row per label with the palette's swatches; a click sets or clears its color.
+ * The pencil renames the label on every card and repeat. */
 class ManageLabelsModal extends Modal {
-  constructor(plugin, board, extra, onChange) {
+  constructor(plugin, board, extra, onChange, onRename) {
     super(plugin.app);
     this.plugin = plugin;
     this.board = board;
     this.extra = extra ?? [];
     this.onChange = onChange;
+    this.onRename = onRename;
   }
   onOpen() {
     this.titleEl.setText("Manage labels");
     this.contentEl.addClass("kca-manage-labels");
     this.paint();
+    // a rename lands note by note; repaint once the notes settle
+    this.cacheRef = this.app.metadataCache.on("changed", () => {
+      window.clearTimeout(this.timer);
+      this.timer = window.setTimeout(() => this.paint(), 200);
+    });
   }
   paint() {
     const { contentEl, plugin } = this;
@@ -26,6 +108,14 @@ class ManageLabelsModal extends Modal {
       const row = contentEl.createDiv("kca-manage-row");
       const chip = row.createSpan({ cls: "kca-label-toggle is-active", text: label });
       chip.style.setProperty("--kca-c", plugin.labelColor(label));
+      const rename = row.createEl("button", { cls: "kca-rename-btn clickable-icon", attr: { "aria-label": "Rename label" } });
+      setIcon(rename, "lucide-pencil");
+      rename.addEventListener("click", () => new RenameLabelModal(plugin, label, this.board, (from, to) => {
+        this.extra = renameInList(this.extra, from, to);
+        this.paint();
+        this.onRename?.(from, to);
+        this.onChange?.();
+      }).open());
       const set = plugin.settings.labelColors[labelKey(label)];
       const swatches = row.createDiv("kca-swatches");
       if (!set) swatches.createSpan({ cls: "kca-field-hint", text: "auto" });
@@ -42,7 +132,11 @@ class ManageLabelsModal extends Modal {
       }
     }
   }
-  onClose() { this.contentEl.empty(); }
+  onClose() {
+    window.clearTimeout(this.timer);
+    if (this.cacheRef) this.app.metadataCache.offref(this.cacheRef);
+    this.contentEl.empty();
+  }
 }
 
 /** Pick a label to toggle on the card; typing a new name adds it. */
@@ -92,6 +186,52 @@ class LabelsMethods {
     const stripe = colors.length ? `linear-gradient(to bottom, ${colors.map((c, i) =>
       `${c} ${(i * 100) / colors.length}% ${((i + 1) * 100) / colors.length}%`).join(", ")})` : "";
     if (card.style.getPropertyValue("--kca-stripe") !== stripe) card.style.setProperty("--kca-stripe", stripe);
+  }
+
+  /** Every card and repeat template that has a label: [{ file, board, repeat }]. */
+  labelUses(label) {
+    const k = labelKey(label);
+    const out = [];
+    for (const f of this.app.vault.getMarkdownFiles()) {
+      const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
+      if (!fm || !toLabels(fm[LABELS]).some((l) => labelKey(l) === k)) continue;
+      if (typeof fm.board === "string" && fm.board) out.push({ file: f, board: fm.board, repeat: false });
+      else if (typeof fm[REPEAT_BOARD] === "string" && fm[REPEAT_BOARD]) out.push({ file: f, board: fm[REPEAT_BOARD], repeat: true });
+    }
+    return out;
+  }
+
+  /** Rename a label on every card and repeat, and carry its color over. A note
+   * that can't be written keeps the old name, and the old color stays for it. */
+  async renameLabel(from, to) {
+    const uses = this.labelUses(from);
+    let failed = 0;
+    for (const { file } of uses) {
+      try {
+        await this.app.fileManager.processFrontMatter(file, (fm) => {
+          const next = renameInList(fm[LABELS], from, to);
+          if (next.length) fm[LABELS] = next;
+          else delete fm[LABELS];
+        });
+      } catch (e) {
+        failed++;
+        console.error("Kanban Card Actions: label rename failed", file.path, e);
+      }
+    }
+    const colors = this.settings.labelColors;
+    const oldKey = labelKey(from);
+    const newKey = labelKey(to);
+    if (oldKey !== newKey && colors[oldKey]) {
+      colors[newKey] ??= colors[oldKey];
+      if (!failed) delete colors[oldKey];
+      await this.saveData(this.settings);
+    }
+    this.repaintAll();
+    const done = uses.length - failed;
+    new Notice(failed
+      ? `Renamed "${from}" to "${to}" on ${done} of ${uses.length} notes. ${failed} couldn't be changed; see the console.`
+      : `Renamed "${from}" to "${to}"${uses.length ? ` on ${uses.length} note${uses.length === 1 ? "" : "s"}` : ""}.`);
+    return { done, failed };
   }
 
   autoColor(label) {

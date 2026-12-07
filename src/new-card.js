@@ -134,7 +134,11 @@ class NewCardModal extends Modal {
     const palette = tools.createDiv({ cls: "clickable-icon", attr: { "aria-label": "Manage labels" } });
     setIcon(palette, "lucide-palette");
     palette.addEventListener("click", () => {
-      new ManageLabelsModal(this.plugin, this.target.board, this.labels, () => this.paintLabelChips()).open();
+      new ManageLabelsModal(this.plugin, this.target.board, cleanLabels([...this.labels, ...(this.extraLabels ?? [])]),
+        () => this.paintLabelChips(), (from, to) => {
+          this.labels = renameInList(this.labels, from, to);
+          this.extraLabels = renameInList(this.extraLabels, from, to);
+        }).open();
     });
     this.newLabelInput = el.createEl("input", { type: "text", cls: "kca-new-label", attr: { placeholder: "New label, then Enter" } });
     this.newLabelInput.hide();

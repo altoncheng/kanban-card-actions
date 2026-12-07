@@ -623,6 +623,10 @@ body.kca-touch-dragging {
   padding: 4px 0; border-bottom: 1px solid var(--background-modifier-border);
 }
 .kca-repeat-row.is-paused .kca-archived-name { color: var(--text-muted); }
+.kca-repeat-text { flex: 1; min-width: 0; }
+.kca-repeat-text .kca-archived-name { font-weight: var(--font-semibold); }
+.kca-repeat-text .kca-archived-meta { flex-wrap: wrap; column-gap: 8px; row-gap: 0; }
+.kca-repeat-row .clickable-icon { flex: none; }
 .kca-repeat-edit .kca-repeat-title { width: 100%; margin-bottom: 4px; }
 .kca-repeat-edit .kca-repeat-n { width: 4em; }
 .kca-repeat-hint { color: var(--text-muted); font-size: var(--font-ui-small); margin: -4px 0 4px; }
@@ -677,3 +681,12 @@ body.kca-touch-dragging {
   100% { opacity: 0; transform: translate(var(--dx), calc(var(--dy) + 60px)) rotate(var(--rot)); }
 }
 @media (prefers-reduced-motion: reduce) { .kca-confetti { display: none; } }
+
+/* Manage labels: the pencil beside each label renames it everywhere. */
+.kca-manage-labels button.kca-rename-btn {
+  padding: var(--size-2-1);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+}
+.kca-rename-label { width: 100%; margin-bottom: var(--size-4-1); }

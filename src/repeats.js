@@ -89,12 +89,13 @@ function scheduledDay(rule, today, start = null) {
   return null;
 }
 
-/** The first scheduled day after `after`. */
+/** The first scheduled day after `after`, and not before `start`. */
 function nextScheduledDay(rule, after, start = null) {
-  const t = startOfDay(after);
-  for (let i = 1; i < 62; i++) {
+  let t = addDays(startOfDay(after), 1);
+  if (start && dayDiff(t, start) < 0) t = startOfDay(start);
+  for (let i = 0; i < 62; i++) {
     const d = addDays(t, i);
-    if (isScheduled(rule, d, start) && (rule.kind !== "every" || !start || dayDiff(d, start) >= 0)) return d;
+    if (isScheduled(rule, d, start)) return d;
   }
   return null;
 }
@@ -313,9 +314,11 @@ class RepeatsModal extends Modal {
     const copies = p.repeatCopies();
     for (const t of templates) {
       const row = el.createDiv(`kca-repeat-row${t.fm[REPEAT_PAUSED] === true ? " is-paused" : ""}`);
-      const name = row.createDiv({ cls: "kca-archived-name", text: t.file.basename, attr: { "aria-label": "Open the repeat's note" } });
+      // name on its own line, schedule below: on a phone the buttons leave little room
+      const text = row.createDiv("kca-repeat-text");
+      const name = text.createDiv({ cls: "kca-archived-name", text: t.file.basename, attr: { "aria-label": "Open the repeat's note" } });
       name.addEventListener("click", () => { this.close(); void this.app.workspace.getLeaf(false).openFile(t.file); });
-      const meta = row.createDiv("kca-archived-meta");
+      const meta = text.createDiv("kca-archived-meta");
       if (t.rule.error) meta.createSpan({ cls: "kca-field-error", text: t.rule.error });
       else {
         meta.createSpan({ text: repeatLabel(t.rule) });

@@ -83,7 +83,7 @@ Everything after `status` is optional.
 - **Hide archived cards from search** (off by default): adds the Archive folders to Obsidian's Excluded files, so archived cards leave search, the graph and link suggestions. Bases leave out excluded notes, so the board's own Archive view goes empty; use the Archived button instead.
 - **Delete long-archived cards** (off by default): choose 7 to 365 days and archived cards older than that go to the trash, where you can recover them. Cards in an `Archive/Keep` folder are never deleted; "Keep (never auto-delete)" in an archived card's menu moves one there.
 - **Move to column…**: from the card's right-click menu or the command palette.
-- **Labels**: colored chips and a colored stripe on the card. A **Labels** button in the board's toolbar (also in the card menu and the new-card form) opens Manage labels, where one click picks a label's color.
+- **Labels**: colored chips and a colored stripe on the card. A **Labels** button in the board's toolbar (also in the card menu and the new-card form) opens Manage labels, where one click picks a label's color and the pencil renames a label on every card and repeat (typing another label's name merges the two).
 - **Drag to reorder**: drop a card anywhere in a column and it stays there. Commands (assign hotkeys if you like) move the current card up, down, to the top or to the bottom.
 - **Priority, due date, estimate**: drawn as one compact strip at the start of the labels row, so cards don't grow a row for each:
   - priority is a red, orange or blue flag (High, Medium, Low);

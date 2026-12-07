@@ -111,6 +111,7 @@ writer only creates files in a card folder and never overwrites.
 - [x] Habit-list import makes one template per checklist item with the matching schedule.
 - [x] Security test: the copy writer creates files only, inside the board folder, and checks the path is free first.
 - [x] (manual) Repeats button lists repeats, adds one, changes its schedule; the copy appears on the board in the right column. (2026-12-06: card menu, panel add/pause/resume/copy now/stop, timer copy at the 10-minute check, duplicate archived at the next check, habit-list import.)
+- [x] (manual) Repeats panel: each repeat's name on its own line with the schedule below, so a phone shows the name; the next date respects `repeat_start` for every schedule. (2026-12-07, desktop in a narrow window; phone not yet seen.)
 - [ ] (manual) Mac and iPhone both open: only one copy appears. (Not yet tried; the duplicate check was tested with a planted copy.)
 
 ## Test mapping

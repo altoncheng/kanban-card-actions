@@ -129,3 +129,15 @@ test("habit list import", () => {
   ]);
   assert.deepEqual(h.parseHabitList("- [ ] no heading"), []);
 });
+
+test("next scheduled day waits for the start day", () => {
+  const mon = day(2026, 12, 7);
+  const start = day(2027, 1, 4);
+  assert.equal(stamp(h.nextScheduledDay({ kind: "weekly", day: 1 }, mon, start)), "2027-01-04");
+  assert.equal(stamp(h.nextScheduledDay({ kind: "monthly", day: 1 }, mon, start)), "2027-02-01");
+  assert.equal(stamp(h.nextScheduledDay({ kind: "daily" }, mon, start)), "2027-01-04");
+  assert.equal(stamp(h.nextScheduledDay({ kind: "every", n: 3 }, mon, start)), "2027-01-04");
+  // a start already past changes nothing
+  assert.equal(stamp(h.nextScheduledDay({ kind: "weekly", day: 1 }, mon, day(2026, 1, 1))), "2026-12-14");
+  assert.equal(stamp(h.nextScheduledDay({ kind: "daily" }, mon, null)), "2026-12-08");
+});
