@@ -16,14 +16,16 @@ every update. This page says what this plugin promises and how you can check.
   frontmatter, creates a note when you add a card, moves archived cards into and out
   of Archive folders, renames a card when you choose "Fix name" on its warning icon,
   and on desktop renames a card whose file name iOS or Windows
-  can't open.
+  can't open. The one other thing it creates: when you press **Create board** in
+  "New Kanban board", that board's new `.base` file and empty card folder. It never
+  edits, renames or deletes an existing `.base` file or folder.
 - Change Obsidian's settings, except Excluded files when you turn on "Hide archived
   cards from search" (off by default). It adds only Archive folders and, when turned
   off, removes only the entries it added.
 
 `tests/security.test.js` checks these on every pull request and before every release,
 so a change that breaks one can't merge or ship without the test being changed in
-plain sight. The delete call is allowed in exactly one function, the opt-in sweep.
+plain sight. The delete call is allowed in exactly one function, the opt-in sweep, and a `.base` file is written in exactly one, board creation.
 
 ## Checking an update
 

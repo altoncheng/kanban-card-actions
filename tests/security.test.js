@@ -71,6 +71,24 @@ test("the delete sweep only trashes, once, and only when turned on", () => {
   assert.deepEqual(findings(sweep.replace(/\.fileManager\.trashFile\(/, ".x(")), []);
 });
 
+// The one place a .base file is written: "New Kanban board" (SECURITY.md).
+const BOARD_FN = "async createBoard(";
+
+test("only new-board creation writes a .base file, and never overwrites", () => {
+  const make = method(js, BOARD_FN);
+  assert.ok(make, "createBoard is where SECURITY.md says");
+  // it creates (never modifies or deletes), once, after checking both paths are free
+  assert.equal(make.match(/\.vault\.create\(/g).length, 1);
+  assert.doesNotMatch(make, /\.vault\.(modify|process|append|delete|trash)\b|trashFile|renameFile/);
+  assert.match(make, /getAbstractFileByPath\(p\)\) throw/);
+  // elsewhere: no vault.modify at all, and no write call names a .base file
+  const rest = js.replace(make, "");
+  assert.doesNotMatch(rest, /\.vault\.modify\(/);
+  for (const line of rest.split("\n")) {
+    if (/\.vault\.(create|process|append)\(/.test(line)) assert.doesNotMatch(line, /base/i, line.trim());
+  }
+});
+
 test("styles.css loads nothing from outside", () => {
   assert.deepEqual(remoteCss(css), []);
 });

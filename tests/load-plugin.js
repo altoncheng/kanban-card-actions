@@ -6,7 +6,7 @@ const Module = require("node:module");
 class Stub {}
 const obsidian = {
   Plugin: Stub, Modal: Stub, Menu: Stub, PluginSettingTab: Stub, Setting: Stub,
-  FuzzySuggestModal: Stub, SuggestModal: Stub, Notice: Stub, TFile: Stub,
+  FuzzySuggestModal: Stub, SuggestModal: Stub, Notice: Stub, TFile: Stub, TFolder: Stub,
   Platform: {}, parseYaml: () => ({}), setIcon: () => {},
 };
 

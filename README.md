@@ -2,72 +2,80 @@
 
 An Obsidian plugin that adds Trello-style card actions to the **Bases Kanban** view.
 
-The goal is to bring Obsidian's built-in Kanban up to what modern board apps offer (archiving, drag to reorder, colored labels, priorities, due dates, estimates and dependencies) while every card stays a plain note in your vault.
+The goal is to bring Obsidian's built-in Kanban up to what modern board apps offer (a board in one step, archiving, drag to reorder, colored labels, priorities, due dates, estimates and dependencies) while every card stays a plain note in your vault.
 
-![Demo: card chips, dependencies, one-tap archive, drag to reorder, the new-card form and label colors](docs/demo.gif)
+![Demo: making a board, card chips, dependencies, the new-card form, the card bar, drag to reorder and the Archived panel](docs/demo.gif)
 
 ## Requirements
 
 Obsidian 1.14 or later with the **Bases** core plugin on (it provides the Kanban view). Works on desktop and mobile.
 
-## Set up a board
+## Make a board
 
-A board is a `.base` file plus a folder of notes, one note per card. The plugin works on any Kanban view whose cards have a `board` property; the column is the card's `status`.
+Click the Kanban icon in the left ribbon (or run **New Kanban board…**, or right-click a folder → **New Kanban board here**). Give the board a name, list its columns, and press **Create board**. The board opens, ready for its first card: press **+ New** in a column.
 
-1. Create `Projects.base` with this content (change the board name and columns to taste):
+A board is a `.base` file beside a folder of the same name, one note per card. The base shows only notes whose `board` property matches its name, so a board never fills up with the rest of your vault; the column is the card's `status`.
 
-   ```yaml
-   filters:
-     and:
-       - board == "Projects"
-   formulas:
-     order: if(position.isType("number"), position, 1000000)
-   views:
-     - type: kanban
-       name: Board
-       filters:
-         and:
-           - status != "Archive"
-       groupBy:
-         property: status
-         direction: ASC
-       groupOrder:
-         - To do
-         - Doing
-         - Done
-       order:
-         - file.name
-         - labels
-       sort:
-         - property: formula.order
-           direction: ASC
-         - property: file.ctime
-           direction: ASC
-   newItemFolder: Projects
-   ```
+<details>
+<summary>What the command writes (or how to make a board by hand)</summary>
 
-   Listing `labels` in `order` is what gives each card its chip row. The sort keeps cards where you drop them, and puts cards without a `position` last.
+`Projects.base`:
 
-2. Add cards with **+ New** at the bottom of a column. A card is an ordinary note; the plugin only ever edits its frontmatter:
+```yaml
+filters:
+  and:
+    - board == "Projects"
+formulas:
+  order: if(position.isType("number"), position, 1000000)
+views:
+  - type: kanban
+    name: Board
+    filters:
+      and:
+        - status != "Archive"
+    groupBy:
+      property: status
+      direction: ASC
+    groupOrder:
+      - "To do"
+      - "Doing"
+      - "Done"
+    order:
+      - file.name
+      - labels
+    sort:
+      - property: formula.order
+        direction: ASC
+      - property: file.ctime
+        direction: ASC
+newItemFolder: "Projects"
+```
 
-   ```yaml
-   ---
-   board: Projects
-   status: To do
-   position: 3
-   labels: [Launch]
-   priority: high
-   due: 2026-12-10T17:00
-   estimate: 1h30m
-   blocked_by:
-     - "[[Record the demo video]]"
-   ---
-   ```
+Listing `labels` in `order` is what gives each card its chip row. The sort keeps cards where you drop them, and puts cards without a `position` last. The plugin works on any Kanban view whose cards have a `board` property, so you can add views or change this one in the base's own settings.
 
-   Everything after `status` is optional.
+A card is an ordinary note; the plugin only ever edits its frontmatter:
+
+```yaml
+---
+board: Projects
+status: To do
+position: 3
+labels: [Launch]
+priority: high
+due: 2026-12-10T17:00
+estimate: 1h30m
+blocked_by:
+  - "[[Record the demo video]]"
+---
+```
+
+Everything after `status` is optional.
+
+</details>
 
 ## Features
 
+- **New Kanban board**: a short form (name, columns, folder) makes a board that shows only its own cards. See [Make a board](#make-a-board).
 - **Archive / Restore**: one-tap button on each card. Archiving remembers the column (`archived_from`) and the date (`archived_on`); restoring puts the card back.
 - **Archive folders**: an archived card moves into an `Archive` folder next to it, and back out when restored, so old cards stop crowding your file list. Boards don't change, because a base finds cards by `board`, not by folder. On by default; it only moves cards you archive from then on, and the command "Move archived cards into Archive folders" sorts older ones.
 - **Archived button**: in the board's toolbar, next to Labels. It lists the board's archived cards with a search box; open a card, restore it, or mark it Keep. The archive options below are there too, so you don't need the settings tab.
@@ -93,7 +101,7 @@ The strip is drawn in the labels row, so a board shows priority, due date and es
 
 ### Commands
 
-Archive, Restore, Move to column…, Toggle a label…, Set priority…, Set due date…, Set estimate…, Set blockers… (each for the open card), Move card up / down / to top / to bottom, Manage label colors…, Show archived cards of current board…, and Move archived cards into / out of Archive folders. None has a default hotkey.
+New Kanban board…, Archive, Restore, Move to column…, Toggle a label…, Set priority…, Set due date…, Set estimate…, Set blockers… (each for the open card), Move card up / down / to top / to bottom, Manage label colors…, Show archived cards of current board…, and Move archived cards into / out of Archive folders. None has a default hotkey.
 
 ### Settings
 
@@ -107,7 +115,7 @@ Archive, Restore, Move to column…, Toggle a label…, Set priority…, Set due
 
 ## Privacy
 
-The plugin works only inside your vault and makes no network requests. To find cards, labels and blockers it reads the frontmatter of your notes through Obsidian's metadata cache, which is why it lists every note's path. It only changes card notes (notes with a `board` property): it edits their frontmatter, creates a note when you add a card, moves archived cards into and out of Archive folders, renames a card when you choose "Fix name", and on desktop renames a card whose file name iOS or Windows can't open. It never deletes notes unless you turn on "Delete archived cards after", and then only sends archived cards past your limit to the trash.
+The plugin works only inside your vault and makes no network requests. To find cards, labels and blockers it reads the frontmatter of your notes through Obsidian's metadata cache, which is why it lists every note's path. It only changes card notes (notes with a `board` property): it edits their frontmatter, creates a note when you add a card, moves archived cards into and out of Archive folders, renames a card when you choose "Fix name", and on desktop renames a card whose file name iOS or Windows can't open. Besides cards, it creates only what you ask for with **Create board**: that board's new `.base` file and empty folder; it never edits an existing `.base`. It never deletes notes unless you turn on "Delete archived cards after", and then only sends archived cards past your limit to the trash.
 
 Release files are built by GitHub Actions with a signed provenance attestation, so you can check they came from this repo:
 
