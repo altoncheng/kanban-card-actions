@@ -21,8 +21,11 @@ that move, and the card is in plain sight).
 
 **Celebrations** (setting "Celebrations", on by default):
 
-- **Column cleared:** archiving the last card of a column bursts a small
-  confetti over that column, about a second long.
+- **Old card cleared:** archiving a card that has been on the board for 90 days
+  or more bursts a small confetti over it, about a second long. A card's age
+  comes from `created`, else its first history line, else the file's creation
+  date (least reliable: sync can reset it). The 90 is a setting ("Confetti for
+  cards older than", 30 to 365 days).
 - **Sweep:** archiving a fifth card within a minute sends a soft sweep across
   the board, about a second long. The count restarts after it shows.
 
@@ -40,15 +43,12 @@ clicks, and are skipped entirely when the system's "Reduce motion" setting is on
 
 - [ ] Undo puts back status, position, `archived_from`, `archived_on` and the folder as they were before the archive, and records the move in history.
 - [ ] The streak counter: the fifth archive within 60 seconds fires; older archives drop out; it restarts after firing.
-- [ ] "Last card of a column": true only when no other unarchived card on the board has that status.
+- [ ] Card age: from `created`, else the first history line (approximate counts), else the file date; confetti only at or past the threshold.
 - [ ] Reduced motion or the setting off: no celebration elements are added.
 - [ ] (manual) Archive → Undo within 5 seconds restores the card in its place; after 5 seconds there's no Undo.
-- [ ] (manual) Confetti over a column archived empty, and the sweep on the fifth quick archive, look right in light and dark themes and on the phone.
+- [ ] (manual) Confetti on archiving an old card, and the sweep on the fifth quick archive, look right in light and dark themes and on the phone.
 
 ## Open questions
 
-- Which "clearing old cards" moment should get confetti? This draft picks
-  archiving the last card of a column. Alternatives: every archive from a
-  finished column (Done), or "Move archived cards into Archive folders".
 - Celebrations on or off by default? This draft says on (they're small, and
   Reduce motion turns them off).
