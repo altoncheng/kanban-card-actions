@@ -640,7 +640,28 @@ body.kca-touch-dragging {
 .kca-history-when { color: var(--text-muted); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }
 
 /* Undo button in the archive notice. */
-.kca-undo-btn { margin-left: 8px; }
+/* The "Archived" notice with Undo: icon, name, a text button, and a bar along the
+   bottom that runs down over the seconds Undo is offered. */
+.kca-undo-notice { position: relative; overflow: hidden; padding-bottom: calc(var(--size-4-2) + 2px); }
+.kca-undo { display: flex; align-items: center; gap: var(--size-4-3); min-width: 220px; max-width: 360px; }
+.kca-undo-icon { display: flex; color: var(--text-muted); }
+.kca-undo-icon svg { width: var(--icon-s); height: var(--icon-s); }
+.kca-undo-text { flex: 1; min-width: 0; }
+.kca-undo-label { font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.kca-undo-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* "button.kca-undo-btn" inside .kca-undo outranks Obsidian's own button style. */
+.kca-undo button.kca-undo-btn {
+  background: none; box-shadow: none; border: none; padding: 4px 6px; height: auto;
+  color: var(--text-accent); font-weight: var(--font-semibold); cursor: pointer;
+}
+.kca-undo button.kca-undo-btn:hover { background: var(--background-modifier-hover); color: var(--text-accent-hover); }
+.kca-undo-timer {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+  background: var(--interactive-accent); transform-origin: left;
+  animation: kca-undo-timer var(--kca-undo-ms, 5s) linear forwards;
+}
+@keyframes kca-undo-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .kca-undo-timer { display: none; } }
 
 /* Celebration: confetti, CSS only, removed after a second, and never drawn when the
    system asks for reduced motion (the plugin also skips them then). */
