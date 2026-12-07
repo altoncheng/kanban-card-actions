@@ -1,6 +1,6 @@
 # Spec: card history (created, moves, archived)
 
-- **Status:** Draft
+- **Status:** Agreed
 - **Date:** 2026-12-06
 
 ## Why

@@ -1,6 +1,6 @@
 # Spec: repeating cards
 
-- **Status:** Draft
+- **Status:** Agreed
 - **Date:** 2026-12-06
 
 ## Why
@@ -53,6 +53,11 @@ name is the title plus the date, e.g. `Meditate (2026-12-07).md`.
   and `repeat_date` under any name (a sync conflict copy) also counts as made.
   A setting, "Make repeat copies on this device" (on by default), lets someone
   with an unreliable sync turn it off on all but one device.
+- **Duplicate check.** If a copy is made twice anyway (two devices at the same
+  moment), each 10-minute check looks for two copies of one repeat for the same
+  day. It keeps the one made first and archives the other, as long as that one
+  is still untouched in the repeat column; archiving can be undone from the
+  Archived panel. If both have been worked on, both stay.
 
 **Repeats button.** In the board's toolbar next to Labels and Archived. It lists
 the board's repeats: title, schedule, column, and the next day a copy is due.
@@ -99,6 +104,7 @@ writer only creates files in a card folder and never overwrites.
 - [ ] Copy frontmatter: template fields copied, `repeat_of` link and `repeat_date` set, `repeat*` schedule fields not copied, status is the repeat column, position puts it on top.
 - [ ] Copy file name is title + date; an existing file of that name means skip, never overwrite.
 - [ ] A paused repeat makes no copies.
+- [ ] Duplicate check: two copies with the same `repeat_of` and `repeat_date` → the later-made one is chosen for archiving only while it is still in the repeat column; none chosen when both have moved.
 - [ ] Habit-list import makes one template per checklist item with the matching schedule.
 - [ ] Security test: the copy writer creates files only, inside the board folder, and checks the path is free first.
 - [ ] (manual) Repeats button lists repeats, adds one, changes its schedule; the copy appears on the board in the right column.
