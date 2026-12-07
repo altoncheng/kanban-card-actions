@@ -638,3 +638,21 @@ body.kca-touch-dragging {
 .kca-history-row.is-current .kca-history-status { font-weight: var(--font-semibold); }
 .kca-history-span { color: var(--text-normal); font-variant-numeric: tabular-nums; }
 .kca-history-when { color: var(--text-muted); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }
+
+/* Undo button in the archive notice. */
+.kca-undo-btn { margin-left: 8px; }
+
+/* Celebration: confetti, CSS only, removed after a second, and never drawn when the
+   system asks for reduced motion (the plugin also skips them then). */
+.kca-confetti { position: fixed; width: 0; height: 0; pointer-events: none; z-index: var(--layer-notice); }
+.kca-confetti-bit {
+  position: absolute; left: -3px; top: -4px; width: 6px; height: 8px; border-radius: 1px;
+  background-color: var(--c);
+  opacity: 0; animation: kca-confetti 1s ease-out forwards;
+}
+@keyframes kca-confetti {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), calc(var(--dy) + 60px)) rotate(var(--rot)); }
+}
+@media (prefers-reduced-motion: reduce) { .kca-confetti { display: none; } }
