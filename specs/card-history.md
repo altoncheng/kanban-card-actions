@@ -1,6 +1,6 @@
 # Spec: card history (created, moves, archived)
 
-- **Status:** Agreed
+- **Status:** Implemented
 - **Date:** 2026-12-06
 
 ## Why
@@ -58,14 +58,25 @@ never removes what's there.
 
 ## Acceptance criteria
 
-- [ ] A move appends "date time · From → To" and sets `moved_on`; history keeps the last 20 lines.
-- [ ] A card without `created` gets it from the file's creation date marked approximate on its first recorded move.
-- [ ] "+ New" and repeat copies write `created` and a first history line.
-- [ ] A card whose status matches the last history line gets nothing added (no duplicate after sync); reordering within a column adds nothing.
-- [ ] A status changed outside the board (properties panel, script) gets one line, timed from the file's last change.
-- [ ] Time-in-column for the History window is computed from the lines (last open line counts to now).
-- [ ] Setting off: no writes to `created`, `moved_on` or `history`.
+- [x] A move appends "date time · From → To" and sets `moved_on`; history keeps the last 20 lines.
+- [x] A card without `created` gets it from the file's creation date marked approximate on its first recorded move.
+- [x] "+ New" and repeat copies write `created` and a first history line.
+- [x] A card whose status matches the last history line gets nothing added (no duplicate after sync); reordering within a column adds nothing.
+- [ ] (manual) A status changed outside the board (properties panel, script) gets one line, timed from the file's last change.
+- [x] Time-in-column for the History window is computed from the lines (last open line counts to now).
+- [ ] (manual) Setting off: no writes to `created`, `moved_on` or `history`.
 - [ ] (manual) A status change on the board, in the properties panel, and an Archive each add one line; with Mac and iPhone both open, one change makes one line.
+
+## Test mapping
+
+| Criterion | Test file / case |
+|---|---|
+| line format, last status | `tests/history.test.js` "stamps and lines" |
+| one line per change, no duplicate | `tests/history.test.js` "a status change adds one line" |
+| older cards | `tests/history.test.js` "first recorded move of an older card" |
+| 20-line cap | `tests/history.test.js` "history keeps the last 20 lines" |
+| time in column | `tests/history.test.js` "time in each column" |
+| new cards | `tests/history.test.js` "new cards get created and a first line" |
 
 ## Open questions
 

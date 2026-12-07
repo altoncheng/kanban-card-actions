@@ -613,3 +613,28 @@ body.kca-touch-dragging {
 .kca-new-board-note:empty {
   display: none;
 }
+
+/* Repeats panel and editor: rows like the Archived panel. */
+.kca-repeats-top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.kca-repeats-off { color: var(--text-warning); font-size: var(--font-ui-small); }
+.kca-repeats-list { max-height: 50vh; overflow-y: auto; }
+.kca-repeat-row {
+  display: flex; align-items: center; gap: 6px;
+  padding: 4px 0; border-bottom: 1px solid var(--background-modifier-border);
+}
+.kca-repeat-row.is-paused .kca-archived-name { color: var(--text-muted); }
+.kca-repeat-edit .kca-repeat-title { width: 100%; margin-bottom: 4px; }
+.kca-repeat-edit .kca-repeat-n { width: 4em; }
+.kca-repeat-hint { color: var(--text-muted); font-size: var(--font-ui-small); margin: -4px 0 4px; }
+
+/* Card history: newest first, the current column highlighted. */
+.kca-history-created { color: var(--text-muted); font-size: var(--font-ui-small); margin-bottom: 6px; }
+.kca-history-empty { color: var(--text-muted); padding: 8px 0; }
+.kca-history-list { max-height: 50vh; overflow-y: auto; }
+.kca-history-row {
+  display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: baseline;
+  padding: 4px 0; border-bottom: 1px solid var(--background-modifier-border);
+}
+.kca-history-row.is-current .kca-history-status { font-weight: var(--font-semibold); }
+.kca-history-span { color: var(--text-normal); font-variant-numeric: tabular-nums; }
+.kca-history-when { color: var(--text-muted); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }

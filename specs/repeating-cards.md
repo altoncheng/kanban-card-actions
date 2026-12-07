@@ -1,6 +1,6 @@
 # Spec: repeating cards
 
-- **Status:** Agreed
+- **Status:** Implemented
 - **Date:** 2026-12-06
 
 ## Why
@@ -14,7 +14,9 @@ pile up.
 ## What
 
 **A repeat is a card that makes copies of itself.** Any card can be made a
-repeat: "Repeat…" in the card's menu and in the card bar. The card that holds the
+repeat: "Repeat…" in the card's menu. A copy's card bar shows its schedule
+("Weekly on Monday"); click it to change the repeat. Other cards' bars stay as
+they are, to keep the bar light. The card that holds the
 schedule is the *template*. It lives in the board folder's `Repeats/` subfolder,
 off the board, so the board only shows the copies you need to do.
 
@@ -63,8 +65,9 @@ name is the title plus the date, e.g. `Meditate (2026-12-07).md`.
 the board's repeats: title, schedule, column, and the next day a copy is due.
 From there you can add a repeat (title plus schedule), change a schedule, pause
 or resume one (`repeat_paused: true`), make a copy now, or open the template to
-edit its notes. Stopping a repeat moves the template to the trash; copies
-already on the board stay.
+edit its notes. Stopping a repeat moves the template to `Repeats/Stopped`,
+where it makes no copies (the plugin never deletes it); copies already on the
+board stay.
 
 **Finishing a copy** is the same as any card: move it to Done or archive it.
 The template keeps nothing about how often copies were finished; card history
@@ -97,18 +100,30 @@ writer only creates files in a card folder and never overwrites.
 
 ## Acceptance criteria
 
-- [ ] Schedule parsing: daily, weekdays, weekly with a day, monthly with a day (31 = last day), every N days; unknown text is refused with a reason.
-- [ ] Next-day math: for each schedule and a given last copy date and today, the day a copy is due; days missed are not made up.
-- [ ] Without pile-up: no copy while the last copy is open; a copy once it is archived or in a finished column. With pile-up: a copy every scheduled day regardless.
-- [ ] A card with the same `repeat_of` and `repeat_date` under another file name counts as made.
-- [ ] Copy frontmatter: template fields copied, `repeat_of` link and `repeat_date` set, `repeat*` schedule fields not copied, status is the repeat column, position puts it on top.
-- [ ] Copy file name is title + date; an existing file of that name means skip, never overwrite.
-- [ ] A paused repeat makes no copies.
-- [ ] Duplicate check: two copies with the same `repeat_of` and `repeat_date` → the later-made one is chosen for archiving only while it is still in the repeat column; none chosen when both have moved.
-- [ ] Habit-list import makes one template per checklist item with the matching schedule.
-- [ ] Security test: the copy writer creates files only, inside the board folder, and checks the path is free first.
+- [x] Schedule parsing: daily, weekdays, weekly with a day, monthly with a day (31 = last day), every N days; unknown text is refused with a reason.
+- [x] Next-day math: for each schedule and a given last copy date and today, the day a copy is due; days missed are not made up.
+- [x] Without pile-up: no copy while the last copy is open; a copy once it is archived or in a finished column. With pile-up: a copy every scheduled day regardless.
+- [x] A card with the same `repeat_of` and `repeat_date` under another file name counts as made.
+- [x] Copy frontmatter: template fields copied, `repeat_of` link and `repeat_date` set, `repeat*` schedule fields not copied, status is the repeat column, position puts it on top.
+- [x] Copy file name is title + date; an existing file of that name means skip, never overwrite.
+- [x] A paused repeat makes no copies.
+- [x] Duplicate check: two copies with the same `repeat_of` and `repeat_date` → the later-made one is chosen for archiving only while it is still in the repeat column; none chosen when both have moved.
+- [x] Habit-list import makes one template per checklist item with the matching schedule.
+- [x] Security test: the copy writer creates files only, inside the board folder, and checks the path is free first.
 - [ ] (manual) Repeats button lists repeats, adds one, changes its schedule; the copy appears on the board in the right column.
 - [ ] (manual) Mac and iPhone both open: only one copy appears.
+
+## Test mapping
+
+| Criterion | Test file / case |
+|---|---|
+| schedule parsing | `tests/repeats.test.js` "schedule parsing" |
+| next-day math | `tests/repeats.test.js` "scheduled day" |
+| pile-up, duplicates by link | `tests/repeats.test.js` "when a copy is due" |
+| copy frontmatter and name | `tests/repeats.test.js` "copy file name and frontmatter" |
+| duplicate check | `tests/repeats.test.js` "duplicate check" |
+| habit-list import | `tests/repeats.test.js` "habit list import" |
+| create-only writers | `tests/security.test.js` |
 
 ## Open questions
 
