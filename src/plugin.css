@@ -554,6 +554,18 @@ body.kca-touch-dragging {
   padding: var(--size-4-1) var(--size-4-4);
   border-bottom: 1px solid var(--background-modifier-border);
 }
+/* Phone: Obsidian floats the note header over the top of the view and pads only
+   the editor/reading scroller to clear it (--view-top-spacing-markdown). The bar
+   sits above the scroller, so it would land under the header where taps don't
+   reach it. Move that padding onto the bar instead, the way Obsidian does for
+   its own in-note search bar. */
+.is-phone .kca-has-card-bar > .kca-card-bar {
+  padding-top: calc(var(--view-top-spacing-markdown, 0px) + var(--size-4-1));
+}
+.is-phone .kca-has-card-bar > .markdown-source-view,
+.is-phone .kca-has-card-bar > .markdown-reading-view {
+  --view-top-spacing-markdown: var(--size-4-3);
+}
 .kca-card-bar-row {
   display: flex;
   flex-wrap: wrap;
