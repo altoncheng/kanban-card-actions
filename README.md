@@ -4,7 +4,35 @@ An Obsidian plugin that adds Trello-style card actions to the **Bases Kanban** v
 
 The goal is to bring Obsidian's built-in Kanban up to what modern board apps offer (a board in one step, archiving, drag to reorder, colored labels, priorities, due dates, estimates, repeating cards, card history and dependencies) while every card stays a plain note in your vault.
 
-![Demo: making a board, card chips, dependencies, the new-card form, the card bar, drag to reorder and the Archived panel](docs/demo.gif)
+**[Kanban Card Actions on Obsidian's plugin directory](https://community.obsidian.md/plugins/kanban-card-actions)**, or in Obsidian: Settings → Community plugins → Browse, search for **Kanban Card Actions**.
+
+![Adding a card with a priority, an estimate and a label](docs/demo-new-card.gif)
+
+## A quick look
+
+**Make a board** in one step: a name, its columns, and it opens ready for cards.
+
+![Making a board with the New Kanban board form](docs/demo-new-board.gif)
+
+**Drag to reorder** within a column or move a card to another one; the order is kept.
+
+![Dragging a card to another column, then to the top of its own](docs/demo-drag.gif)
+
+**Archive with undo**, and bring older cards back from the Archived panel.
+
+![Archiving a card, undoing it, and restoring another from the Archived panel](docs/demo-archive.gif)
+
+**Labels**: pick a color, or rename a label on every card at once.
+
+![Coloring one label and renaming another in Manage labels](docs/demo-labels.gif)
+
+**Repeating cards**: a copy lands on the board on its day.
+
+![Adding a weekly repeat; its first copy appears on the board](docs/demo-repeats.gif)
+
+**The card bar and dependencies**: a card shows what it waits on, and an open card's bar sets its due date, priority, estimate and labels in a click.
+
+![Hovering a blocked card's chip, then changing a due date from the card bar](docs/demo-card.gif)
 
 ## Requirements
 
@@ -133,7 +161,7 @@ See [SECURITY.md](SECURITY.md) for what the plugin promises never to do, how CI 
 
 ## Install
 
-In Obsidian: Settings → Community plugins → Browse, search for **Kanban Card Actions**, then Install and Enable.
+In Obsidian: Settings → Community plugins → Browse, search for **Kanban Card Actions**, then Install and Enable. Or open its [page in Obsidian's plugin directory](https://community.obsidian.md/plugins/kanban-card-actions) and press **Add to Obsidian**.
 
 Or by hand: download `main.js`, `manifest.json` and `styles.css` from the latest [release](https://github.com/altoncheng/kanban-card-actions/releases/latest) into `<vault>/.obsidian/plugins/kanban-card-actions/`, then turn the plugin on in Settings → Community plugins.
 
