@@ -1,0 +1,9 @@
+{
+  "cairn": "ebc6783",
+  "kind": "software",
+  "files": {
+    ".cairn/check_links.py": "a995ec40a673abc6a8b57fee8f4c6d7f9ddc83b45bae5e7da6a14c10d91cd2d2",
+    ".cairn/rules.md": "b51152c6bcfc6bcce12c2861c2baccedf7d5ecdfe9b42c6ad4d6f72bc2fa13ee",
+    ".cairn/secret_scan.py": "68412423b0dcfd8fac7980cabc2d8af9611f0f82e28a485123a31334b214fe21"
+  }
+}
