@@ -2,6 +2,8 @@
 
 Canonical rules for every AI agent working in this repo. `CLAUDE.md` and `GEMINI.md` are import stubs pointing here. Add a rule every time an agent does something it should not do again.
 
+**Read `.cairn/rules.md` first:** Cairn's shared rules for every project (strategy first, predictive or adaptive per part, checks, no secrets). This file adds this project's own rules and wins on project matters.
+
 ## Project
 
 - **What this is:** an Obsidian plugin that adds Trello-style card actions to the Bases Kanban view: archive/restore, drag to reorder, labels with colors, priority, due dates, estimates, dependencies, and a "+ New" form, a card bar in open card notes, and a "New Kanban board" form. Cards are notes with a `board` property; actions edit frontmatter, and archiving can move the note into an `Archive` folder. The only delete is the opt-in long-archived sweep (`deleteExpiredCards`); the only `.base` write is "New Kanban board" (`createBoard`), which never overwrites.
