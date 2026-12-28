@@ -10,4 +10,5 @@ archive.js
 history.js
 repeats.js
 settings.js
+card-actions.js
 plugin.js
