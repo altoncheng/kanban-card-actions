@@ -51,6 +51,17 @@ failures.
 
 - [x] (manual) Rename a label: cards and the repeat note change, the color follows, the panel repaints. Merge into another label: one label per card, the existing spelling kept. (2026-12-07, desktop.)
 
+**Starred labels (1.18.0).** Labels were only offered while some card had them, so a
+label a workflow removes (one that sorts a card, then is replaced or archived away)
+vanished from the pickers. A star beside each label in Manage labels keeps it on offer
+on that board, used or not. The new-card form, the Labels picker and Manage labels list
+starred labels first, in the order they were starred, then the rest by how many of the
+board's cards have them (archived cards count), ties A to Z. Stars are per board, saved
+in the plugin's settings as `starredLabels: { board: [labels] }`, and follow a rename.
+Nothing is selected in advance on a new card.
+
+- [x] (manual) Star a label no card has: it leads the new-card form's chips and the Labels picker. (2026-12-28, desktop.)
+
 Opens from: a **Labels** button in the board's toolbar, just before Sort (1.7.0;
 only on card boards, styled like the toolbar's own buttons); the palette button in
 the new-card form; "Manage labels…" in a card's right-click menu; and the command
@@ -82,6 +93,8 @@ open).
 | unreadable estimate | `tests/new-card.test.js` "unreadable estimate blocks; blanks skip" |
 | bad priority / due | `tests/new-card.test.js` "bad priority or due blocks" |
 | labels cleanup | `tests/new-card.test.js` "labels are cleaned and quoted" |
+| starred first, then most used | `tests/new-card.test.js` "starred labels come first, then the most used" |
+| stars per board, kept through a rename | `tests/new-card.test.js` "a board offers its own starred labels", "renaming a label renames its star", "starring saves per board" |
 | swatch toggling | `tests/new-card.test.js` "swatch click sets or clears" |
 
 ## Open questions

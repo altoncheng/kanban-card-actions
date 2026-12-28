@@ -1,9 +1,9 @@
-const DEFAULTS = { labelColors: {}, touchHoldMs: DEFAULT_HOLD, finishedColumns: "Done",
+const DEFAULTS = { labelColors: {}, starredLabels: {}, touchHoldMs: DEFAULT_HOLD, finishedColumns: "Done",
   archiveFolder: true, deleteAfterDays: 0, deleteSince: null, hideArchive: false, hiddenFilters: [],
   cardBar: true, recordHistory: true, repeatCopies: true, celebrate: true, confettiDays: 90 };
 
 /** Saved settings over the defaults, so a setting added later starts at its default. */
-const withDefaults = (saved) => Object.assign({}, DEFAULTS, { labelColors: {}, hiddenFilters: [] }, saved ?? {});
+const withDefaults = (saved) => Object.assign({}, DEFAULTS, { labelColors: {}, starredLabels: {}, hiddenFilters: [] }, saved ?? {});
 
 class LabelSettings extends PluginSettingTab {
   constructor(app, plugin) {
