@@ -3,14 +3,15 @@
  * from this list: the right-click menu and the commands (palette and hotkeys).
  *   run(plugin, file)     what it does
  *   menu: { title, icon } its menu item; title may be a function of (plugin, file)
- *   show(plugin, file, card)  menu only: leave the item out when false
+ *   when(plugin, file, card)  the action makes sense only when true: gates menu and command
+ *   show(plugin, file, card)  menu only: leave the item out when false, the command stays
  *   command: { id, name } its command; ids are permanent, users' hotkeys hang on them
  * Leave out `menu` or `command` for an action that has only one way in. */
 const isArchived = (_plugin, _file, card) => card.status === ARCHIVE;
 const isOnBoard = (_plugin, _file, card) => card.status !== ARCHIVE;
 
 const CARD_ACTIONS = [
-  { run: (p, f) => p.restore(f), show: isArchived,
+  { run: (p, f) => p.restore(f), when: isArchived,
     menu: { title: "Restore card", icon: "lucide-rotate-ccw" },
     command: { id: "restore-card", name: "Restore current card" } },
   { run: (p, f) => p.placeCard(f, "archive"),
@@ -19,7 +20,7 @@ const CARD_ACTIONS = [
   { run: (p, f) => p.placeCard(f, "keep"),
     show: (p, f, card) => isArchived(p, f, card) && p.settings.deleteAfterDays && placeOf(f.path) !== "keep",
     menu: { title: "Keep (never auto-delete)", icon: "lucide-shield" } },
-  { run: (p, f) => p.archive(f), show: isOnBoard,
+  { run: (p, f) => p.archive(f), when: isOnBoard,
     menu: { title: "Archive card", icon: "lucide-archive" },
     command: { id: "archive-card", name: "Archive current card" } },
   { run: (p, f) => p.chooseColumn(f),
@@ -72,20 +73,21 @@ class CardActionsMethods {
   addCardMenu(menu, file) {
     const card = this.cardInfo(file);
     if (!card) return;
-    for (const { run, show, menu: entry } of CARD_ACTIONS) {
-      if (!entry || (show && !show(this, file, card))) continue;
+    for (const { run, when, show, menu: entry } of CARD_ACTIONS) {
+      if (!entry || (when && !when(this, file, card)) || (show && !show(this, file, card))) continue;
       const title = typeof entry.title === "function" ? entry.title(this, file) : entry.title;
       menu.addItem((item) => item.setSection("action").setTitle(title).setIcon(entry.icon).onClick(() => run(this, file)));
     }
   }
 
-  /** One command per action, offered only while the open note is a card. */
+  /** One command per action, offered only while the open note is a card the action fits. */
   addCardCommands() {
-    for (const { run, command } of CARD_ACTIONS) {
+    for (const { run, when, command } of CARD_ACTIONS) {
       if (!command) continue;
       this.addCommand({ ...command, checkCallback: (checking) => {
         const file = this.app.workspace.getActiveFile();
-        if (!this.cardInfo(file)) return false;
+        const card = this.cardInfo(file);
+        if (!card || (when && !when(this, file, card))) return false;
         if (!checking) run(this, file);
         return true;
       } });

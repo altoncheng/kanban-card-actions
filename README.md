@@ -132,7 +132,7 @@ The strip is drawn in the labels row, so a board shows priority, due date and es
 
 ### Commands
 
-New Kanban board…, Archive, Restore, Move to column…, Toggle a label…, Set priority…, Set due date…, Set estimate…, Set blockers…, Repeat…, Show history (each for the open card), Show repeats of current board…, Make repeats from a habit list…, Move card up / down / to top / to bottom, Manage label colors…, Show archived cards of current board…, and Move archived cards into / out of Archive folders. None has a default hotkey.
+New Kanban board…, Archive, Restore, Move to column…, Toggle a label…, Set priority…, Set due date…, Set estimate…, Set blockers…, Repeat…, Show history (each for the open card), Show repeats of current board…, Make repeats from a habit list…, Move card up / down / to top / to bottom, Manage label colors…, Show archived cards of current board…, and Move archived cards into / out of Archive folders. Archive is offered only for a card on the board, and Restore only for an archived one. None has a default hotkey.
 
 ### Settings
 

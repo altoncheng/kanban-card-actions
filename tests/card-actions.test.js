@@ -125,8 +125,11 @@ const CARD_COMMANDS = {
 };
 
 test("card commands: ids (hotkeys hang on them), names and what each runs", async () => {
-  const { commands, did } = await load();
+  const onBoard = await load();
+  const archived = await load({ card: { board: "Goals", status: "Archive", labels: [] } });
+  const { commands } = onBoard;
   for (const [id, [name, ...runs]] of Object.entries(CARD_COMMANDS)) {
+    const { commands, did } = id === "restore-card" ? archived : onBoard;
     const c = commands.get(id);
     assert.equal(c?.name, name, id);
     assert.deepEqual(did(() => assert.equal(c.checkCallback(true), true)), [], `${id} ran while only being checked`);
@@ -141,4 +144,16 @@ test("card commands are off when the open note isn't a card", async () => {
   for (const id of Object.keys(CARD_COMMANDS)) {
     assert.deepEqual(did(() => assert.equal(commands.get(id).checkCallback(false), false)), [], id);
   }
+});
+
+test("Restore is offered only for an archived card, Archive only for one on the board", async () => {
+  const offered = ({ commands, did }) => Object.keys(CARD_COMMANDS).filter((id) => {
+    const yes = commands.get(id).checkCallback(true);
+    // a hotkey calls straight through, so an action that isn't offered must not run either
+    if (!yes) assert.deepEqual(did(() => assert.equal(commands.get(id).checkCallback(false), false)), [], id);
+    return yes;
+  });
+  const all = Object.keys(CARD_COMMANDS);
+  assert.deepEqual(offered(await load()), all.filter((id) => id !== "restore-card"));
+  assert.deepEqual(offered(await load({ card: { board: "Goals", status: "Archive", labels: [] } })), all.filter((id) => id !== "archive-card"));
 });
