@@ -1,61 +1,13 @@
 /* ---------- the plugin ----------
- * Loading, menus, commands and the card buttons' wiring. Each feature's methods are
+ * Loading, board menus and commands, and the card buttons' wiring. Each feature's methods are
  * in its own file and joined onto this class below. */
 class KanbanCardActions extends Plugin {
   async onload() {
     this.settings = withDefaults(await this.loadData());
     this.addSettingTab(new LabelSettings(this.app, this));
 
-    this.registerEvent(this.app.workspace.on("file-menu", (menu, file) => {
-      const card = this.cardInfo(file);
-      if (!card) return;
-      if (card.status === ARCHIVE) {
-        menu.addItem((item) => item.setSection("action").setTitle("Restore card")
-          .setIcon("lucide-rotate-ccw").onClick(() => this.restore(file)));
-        if (this.settings.deleteAfterDays && placeOf(file.path) === "keep") {
-          menu.addItem((item) => item.setSection("action").setTitle("Allow auto-delete")
-            .setIcon("lucide-clock").onClick(() => this.placeCard(file, "archive")));
-        } else if (this.settings.deleteAfterDays) {
-          menu.addItem((item) => item.setSection("action").setTitle("Keep (never auto-delete)")
-            .setIcon("lucide-shield").onClick(() => this.placeCard(file, "keep")));
-        }
-      } else {
-        menu.addItem((item) => item.setSection("action").setTitle("Archive card")
-          .setIcon("lucide-archive").onClick(() => this.archive(file)));
-      }
-      menu.addItem((item) => item.setSection("action").setTitle("Move to column…")
-        .setIcon("lucide-stretch-horizontal").onClick(() => this.chooseColumn(file)));
-      menu.addItem((item) => item.setSection("action").setTitle("Labels…")
-        .setIcon("lucide-tag").onClick(() => this.chooseLabel(file)));
-      if (card.labels.length) {
-        menu.addItem((item) => item.setSection("action").setTitle("Clear labels")
-          .setIcon("lucide-eraser").onClick(() => this.setLabels(file, [])));
-      }
-      menu.addItem((item) => item.setSection("action").setTitle("Manage labels…")
-        .setIcon("lucide-palette").onClick(() => new ManageLabelsModal(this, card.board).open()));
-      menu.addItem((item) => item.setSection("action").setTitle("Priority…")
-        .setIcon("lucide-flag").onClick(() => this.choosePriority(file)));
-      menu.addItem((item) => item.setSection("action").setTitle("Set due date…")
-        .setIcon("lucide-calendar-clock").onClick(() => this.chooseDue(file)));
-      menu.addItem((item) => item.setSection("action").setTitle("Set estimate…")
-        .setIcon("lucide-timer").onClick(() => this.chooseEstimate(file)));
-      menu.addItem((item) => item.setSection("action").setTitle(this.templateOf(file) ? "Change repeat…" : "Repeat…")
-        .setIcon("lucide-repeat").onClick(() => this.chooseRepeat(file)));
-      menu.addItem((item) => item.setSection("action").setTitle("History")
-        .setIcon("lucide-history").onClick(() => new HistoryModal(this, file).open()));
-      menu.addItem((item) => item.setSection("action").setTitle("Blocked by…")
-        .setIcon("lucide-link").onClick(() => this.chooseBlocker(file)));
-      if (blockerLinks(this.app.metadataCache.getFileCache(file)?.frontmatter?.[BLOCKED_BY]).length) {
-        menu.addItem((item) => item.setSection("action").setTitle("Clear blockers")
-          .setIcon("lucide-unlink").onClick(() => this.setBlockers(file, null)));
-      }
-      if (card.status !== ARCHIVE) {
-        menu.addItem((item) => item.setSection("action").setTitle("Move to top")
-          .setIcon("lucide-arrow-up-to-line").onClick(() => this.moveCard(file, "top")));
-        menu.addItem((item) => item.setSection("action").setTitle("Move to bottom")
-          .setIcon("lucide-arrow-down-to-line").onClick(() => this.moveCard(file, "bottom")));
-      }
-    }));
+    this.registerEvent(this.app.workspace.on("file-menu", (menu, file) => this.addCardMenu(menu, file)));
+    this.addCardCommands();
 
     this.addCommand({ id: "new-board", name: "New Kanban board…", callback: () => this.openNewBoard("") });
     this.addRibbonIcon("lucide-square-kanban", "New Kanban board", () => this.openNewBoard(""));
@@ -65,46 +17,15 @@ class KanbanCardActions extends Plugin {
         .setIcon("lucide-square-kanban").onClick(() => this.openNewBoard(file.isRoot() ? "" : file.path)));
     }));
 
-    const onActiveCard = (fn) => (checking) => {
-      const file = this.app.workspace.getActiveFile();
-      if (!this.cardInfo(file)) return false;
-      if (!checking) fn(file);
-      return true;
-    };
-    this.addCommand({ id: "archive-card", name: "Archive current card",
-      checkCallback: onActiveCard((f) => this.archive(f)) });
-    this.addCommand({ id: "restore-card", name: "Restore current card",
-      checkCallback: onActiveCard((f) => this.restore(f)) });
-    this.addCommand({ id: "move-card", name: "Move current card to column…",
-      checkCallback: onActiveCard((f) => this.chooseColumn(f)) });
-    this.addCommand({ id: "label-card", name: "Toggle a label on current card…",
-      checkCallback: onActiveCard((f) => this.chooseLabel(f)) });
-    for (const [dir, name] of [["up", "up"], ["down", "down"], ["top", "to top"], ["bottom", "to bottom"]]) {
-      this.addCommand({ id: `move-card-${dir}`, name: `Move current card ${name}`,
-        checkCallback: onActiveCard((f) => this.moveCard(f, dir)) });
-    }
     this.addCommand({ id: "manage-labels", name: "Manage label colors…", callback: () => {
       new ManageLabelsModal(this, this.cardInfo(this.app.workspace.getActiveFile())?.board ?? null).open();
     } });
-    this.addCommand({ id: "priority-card", name: "Set priority of current card…",
-      checkCallback: onActiveCard((f) => this.choosePriority(f)) });
-    this.addCommand({ id: "due-card", name: "Set due date of current card…",
-      checkCallback: onActiveCard((f) => this.chooseDue(f)) });
-    this.addCommand({ id: "estimate-card", name: "Set estimate of current card…",
-      checkCallback: onActiveCard((f) => this.chooseEstimate(f)) });
-    this.addCommand({ id: "blockers-card", name: "Set blockers for current card…",
-      checkCallback: onActiveCard((f) => this.chooseBlocker(f)) });
-
     this.addCommand({ id: "archived-cards", name: "Show archived cards of current board…", checkCallback: (checking) => {
       const board = this.cardInfo(this.app.workspace.getActiveFile())?.board;
       if (!board) return false;
       if (!checking) new ArchivedModal(this, board).open();
       return true;
     } });
-    this.addCommand({ id: "repeat-card", name: "Repeat current card…",
-      checkCallback: onActiveCard((f) => this.chooseRepeat(f)) });
-    this.addCommand({ id: "history-card", name: "Show history of current card",
-      checkCallback: onActiveCard((f) => new HistoryModal(this, f).open()) });
     this.addCommand({ id: "repeats", name: "Show repeats of current board…", checkCallback: (checking) => {
       const board = this.cardInfo(this.app.workspace.getActiveFile())?.board;
       if (!board) return false;
@@ -202,7 +123,7 @@ class KanbanCardActions extends Plugin {
   }
 }
 
-addMethods(KanbanCardActions, OrderMethods, BoardMethods, FieldsMethods, CardBarMethods, LabelsMethods, NewCardMethods, ArchiveMethods, HistoryMethods, RepeatsMethods);
+addMethods(KanbanCardActions, CardActionsMethods, OrderMethods, BoardMethods, FieldsMethods, CardBarMethods, LabelsMethods, NewCardMethods, ArchiveMethods, HistoryMethods, RepeatsMethods);
 
 module.exports = KanbanCardActions;
 
