@@ -124,7 +124,7 @@ class NewCardModal extends Modal {
     this.estimateInput.addEventListener("input", paintEst);
     paintEst();
 
-    // labels: the board's labels as toggles, + to add one, palette to color them
+    // labels: the board's labels as toggles (starred, then most used), + to add one, palette to color them
     const labelsRow = this.row(el, "Labels");
     this.chipsEl = labelsRow.createDiv("kca-label-chips");
     this.paintLabelChips();
@@ -159,7 +159,7 @@ class NewCardModal extends Modal {
     });
   }
   paintLabelChips() {
-    const known = cleanLabels([...this.plugin.allLabels(this.target.board), ...this.labels, ...(this.extraLabels ?? [])]);
+    const known = cleanLabels([...this.plugin.boardLabels(this.target.board), ...this.labels, ...(this.extraLabels ?? [])]);
     this.chipsEl.empty();
     if (!known.length) this.chipsEl.createSpan({ cls: "kca-field-hint", text: "No labels on this board yet" });
     for (const label of known) {

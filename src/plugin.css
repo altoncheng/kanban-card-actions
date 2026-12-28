@@ -694,6 +694,17 @@ body.kca-touch-dragging {
 }
 @media (prefers-reduced-motion: reduce) { .kca-confetti { display: none; } }
 
+/* Manage labels: the star keeps a label on offer on its board. */
+.kca-manage-labels button.kca-star-btn {
+  flex: none;
+  padding: var(--size-2-1);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+}
+.kca-manage-labels button.kca-star-btn.is-active { color: var(--color-yellow); }
+.kca-manage-labels button.kca-star-btn.is-active svg { fill: currentColor; }
+
 /* Manage labels: the pencil beside each label renames it everywhere. */
 .kca-manage-labels button.kca-rename-btn {
   padding: var(--size-2-1);

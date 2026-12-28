@@ -9,6 +9,23 @@ const renameInList = (labels, from, to) => {
   return cleanLabels(toLabels(labels).map((l) => (labelKey(l) === k ? to : l)));
 };
 
+/** Labels in the order they're offered: starred ones first, in the order they were
+ * starred, then the rest by how many cards have them (`used` has one entry per
+ * use), ties A to Z. */
+function rankLabels(starred, used) {
+  const counts = new Map();
+  for (const l of toLabels(used)) counts.set(labelKey(l), (counts.get(labelKey(l)) ?? 0) + 1);
+  const byUse = cleanLabels(used).sort((a, b) => counts.get(labelKey(b)) - counts.get(labelKey(a)) || a.localeCompare(b));
+  return cleanLabels([...toLabels(starred), ...byUse]);
+}
+
+/** A board's starred labels after a click on one's star. */
+function toggleStar(starred, label) {
+  const list = cleanLabels(starred);
+  const rest = list.filter((l) => labelKey(l) !== labelKey(label));
+  return rest.length < list.length ? rest : [...list, label];
+}
+
 /** Where a label is used: { cards, boards: Map(board -> count), repeats }. */
 function labelUseSummary(uses, board) {
   const boards = new Map();
@@ -78,6 +95,7 @@ class RenameLabelModal extends Modal {
 }
 
 /** One row per label with the palette's swatches; a click sets or clears its color.
+ * The star keeps a label on offer on this board even when no card has it.
  * The pencil renames the label on every card and repeat. */
 class ManageLabelsModal extends Modal {
   constructor(plugin, board, extra, onChange, onRename) {
@@ -102,10 +120,11 @@ class ManageLabelsModal extends Modal {
     const { contentEl, plugin } = this;
     contentEl.empty();
     if (this.board) contentEl.createDiv({ cls: "kca-field-hint", text: this.board });
-    const labels = cleanLabels([...plugin.allLabels(this.board || undefined), ...this.extra]);
+    const labels = cleanLabels([...(this.board ? plugin.boardLabels(this.board) : plugin.allLabels()), ...this.extra]);
     if (!labels.length) contentEl.createEl("p", { text: "No labels yet. Add one to a card first." });
     for (const label of labels) {
       const row = contentEl.createDiv("kca-manage-row");
+      if (this.board) this.addStar(row, label);
       const chip = row.createSpan({ cls: "kca-label-toggle is-active", text: label });
       chip.style.setProperty("--kca-c", plugin.labelColor(label));
       const rename = row.createEl("button", { cls: "kca-rename-btn clickable-icon", attr: { "aria-label": "Rename label" } });
@@ -131,6 +150,18 @@ class ManageLabelsModal extends Modal {
         });
       }
     }
+  }
+  addStar(row, label) {
+    const { plugin, board } = this;
+    const on = plugin.isStarred(board, label);
+    const star = row.createEl("button", { cls: `kca-star-btn clickable-icon${on ? " is-active" : ""}`,
+      attr: { "aria-label": on ? "Starred: always offered on this board" : "Always offer on this board", "aria-pressed": String(on) } });
+    setIcon(star, "lucide-star");
+    star.addEventListener("click", async () => {
+      await plugin.toggleStarred(board, label);
+      this.paint();
+      this.onChange?.();
+    });
   }
   onClose() {
     window.clearTimeout(this.timer);
@@ -224,8 +255,10 @@ class LabelsMethods {
     if (oldKey !== newKey && colors[oldKey]) {
       colors[newKey] ??= colors[oldKey];
       if (!failed) delete colors[oldKey];
-      await this.saveData(this.settings);
     }
+    const starred = this.settings.starredLabels;
+    for (const board of Object.keys(starred)) starred[board] = renameInList(starred[board], from, to);
+    await this.saveData(this.settings);
     this.repaintAll();
     const done = uses.length - failed;
     new Notice(failed
@@ -437,20 +470,39 @@ class LabelsMethods {
     });
   }
 
-  /** Every label used on cards, optionally only one board's, sorted. */
-  allLabels(board) {
-    const seen = new Map();
-    for (const f of this.app.vault.getMarkdownFiles()) {
+  /** The labels on cards, one entry per use, optionally only one board's. */
+  usedLabels(board) {
+    return this.app.vault.getMarkdownFiles().flatMap((f) => {
       const card = this.cardInfo(f);
-      if (!card || (board && card.board !== board)) continue;
-      for (const l of card.labels) if (!seen.has(labelKey(l))) seen.set(labelKey(l), l);
-    }
-    return [...seen.values()].sort((a, b) => a.localeCompare(b));
+      return card && (!board || card.board === board) ? card.labels : [];
+    });
+  }
+
+  /** Every label in the vault, used or starred, A to Z. */
+  allLabels() {
+    return cleanLabels([...this.usedLabels(), ...Object.values(this.settings.starredLabels).flat()])
+      .sort((a, b) => a.localeCompare(b));
+  }
+
+  /** The labels a board offers: starred first, then the most used. */
+  boardLabels(board) {
+    return rankLabels(this.settings.starredLabels[board], this.usedLabels(board));
+  }
+
+  isStarred(board, label) {
+    return toLabels(this.settings.starredLabels[board]).some((l) => labelKey(l) === labelKey(label));
+  }
+
+  async toggleStarred(board, label) {
+    const next = toggleStar(this.settings.starredLabels[board], label);
+    if (next.length) this.settings.starredLabels[board] = next;
+    else delete this.settings.starredLabels[board];
+    await this.saveData(this.settings);
   }
 
   chooseLabel(file) {
     const card = this.cardInfo(file);
-    new LabelModal(this.app, this.allLabels(card.board), card.labels, (label) => {
+    new LabelModal(this.app, this.boardLabels(card.board), card.labels, (label) => {
       const has = card.labels.some((l) => labelKey(l) === labelKey(label));
       return this.setLabels(file, has ? card.labels.filter((l) => labelKey(l) !== labelKey(label)) : [...card.labels, label]);
     }).open();
